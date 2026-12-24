@@ -303,7 +303,7 @@ fun NvocTaskbar(
                         ) {
                             Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("5K+", color = MaterialTheme.colorScheme.onSurface, fontFamily = JetBrainsMonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text("${FeatureCatalog.totalCount / 1000}K+", color = MaterialTheme.colorScheme.onSurface, fontFamily = JetBrainsMonoFontFamily, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Spacer(Modifier.width(4.dp))
@@ -494,7 +494,7 @@ fun LionStartMenu(
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    placeholder = { Text("Search Poki, Bgames, Netflix, Instagram, 220+ Store, Settings...", fontSize = 10.sp) },
+                    placeholder = { Text("Search Blender 3D, Poki, Bgames, Netflix, ${PcAppCatalog.count}+ Store, Settings...", fontSize = 10.sp) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
@@ -627,15 +627,21 @@ fun QuickControlCenterPopup(
                     }
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    QuickTile("Trackpad", Icons.Rounded.Mouse, state.settings.showTrackpadDock, Modifier.weight(1f)) {
-                        onUpdateSettings { it.copy(showTrackpadDock = !it.showTrackpadDock, cursorEnabled = true) }
+                    QuickTile("Turbo", Icons.Rounded.Speed, state.settings.gameTurboMode, Modifier.weight(1f)) {
+                        onUpdateSettings { it.copy(gameTurboMode = !it.gameTurboMode, browserGpuAcceleration = true) }
                     }
-                    QuickTile("Dev Menu", Icons.Rounded.Build, state.settings.showDevMenuButton, Modifier.weight(1f)) {
+                    QuickTile("Dev 2×", Icons.Rounded.Build, state.settings.showDevMenuButton, Modifier.weight(1f)) {
                         onOpenDevMenu()
                     }
                     QuickTile("DPI", Icons.Rounded.DisplaySettings, state.settings.customScaleEnabled, Modifier.weight(1f)) {
                         onOpenDisplaySettings()
                     }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    QuickTile("Trackpad", Icons.Rounded.Mouse, state.settings.showTrackpadDock, Modifier.weight(1f)) {
+                        onUpdateSettings { it.copy(showTrackpadDock = !it.showTrackpadDock, cursorEnabled = true) }
+                    }
+                    Spacer(Modifier.weight(2f))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.BrightnessHigh, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))

@@ -183,7 +183,7 @@ fun NvocSettingsApp(
                                 Column {
                                     Text("Custom Resolution & Smallest Width (DPI)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                     Text(
-                                        "${state.settings.resolutionPreset.label} • ${state.settings.smallestWidthDp} sw-dp • Font %.2fx".format(state.settings.fontScaleOverride),
+                                        "${state.settings.resolutionPreset.label} • ${state.settings.smallestWidthDp} sw-dp • Font %.2fx".format(java.util.Locale.US, state.settings.fontScaleOverride),
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontSize = 9.sp,
                                         color = MaterialTheme.colorScheme.secondary
@@ -228,12 +228,12 @@ fun NvocSettingsApp(
                             Text("${state.settings.smallestWidthDp} dp", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
-                            value = state.settings.smallestWidthDp.toFloat(),
+                            value = state.settings.smallestWidthDp.toFloat().coerceIn(320f, 2400f),
                             onValueChange = { v -> onUpdateSettings { it.copy(smallestWidthDp = v.roundToInt(), customScaleEnabled = true) } },
-                            valueRange = 420f..1100f
+                            valueRange = 320f..2400f
                         )
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(listOf(480, 600, 720, 800, 880, 960, 1080)) { sw ->
+                            items(listOf(480, 600, 720, 960, 1200, 1440, 1680, 1920, 2160, 2400)) { sw ->
                                 FilterChip(
                                     selected = state.settings.smallestWidthDp == sw,
                                     onClick = { onUpdateSettings { it.copy(smallestWidthDp = sw, customScaleEnabled = true) } },
@@ -245,12 +245,12 @@ fun NvocSettingsApp(
                     item {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Font Scale Override", fontSize = 11.sp)
-                            Text("%.2fx".format(state.settings.fontScaleOverride), fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp)
+                            Text("%.2fx".format(java.util.Locale.US, state.settings.fontScaleOverride), fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp)
                         }
                         Slider(
-                            value = state.settings.fontScaleOverride,
+                            value = state.settings.fontScaleOverride.coerceIn(0.65f, 1.45f),
                             onValueChange = { v -> onUpdateSettings { it.copy(fontScaleOverride = v, customScaleEnabled = true) } },
-                            valueRange = 0.80f..1.25f
+                            valueRange = 0.65f..1.45f
                         )
                     }
                 }
@@ -407,6 +407,9 @@ fun NvocSettingsApp(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             SettingsSwitch("Popup Shield", state.settings.browserBlockPopups) { v -> onUpdateSettings { it.copy(browserBlockPopups = v) } }
                             SettingsSwitch("3rd-Party Cookies", state.settings.browserThirdPartyCookies) { v -> onUpdateSettings { it.copy(browserThirdPartyCookies = v) } }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            SettingsSwitch("Game Turbo (Ultra-Smooth)", state.settings.gameTurboMode) { v -> onUpdateSettings { it.copy(gameTurboMode = v, browserGpuAcceleration = true) } }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = onClearCache) { Text("Clear Browser Cache", fontSize = 10.sp) }

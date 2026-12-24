@@ -63,6 +63,7 @@ import com.example.model.InstalledAppKind
 import com.example.model.NvocUiState
 import com.example.ui.apps.NvocAppInstallerApp
 import com.example.ui.apps.NvocArcadeApp
+import com.example.ui.apps.NvocBlenderApp
 import com.example.ui.apps.NvocBrowserApp
 import com.example.ui.apps.NvocCalculatorApp
 import com.example.ui.apps.NvocCalendarApp
@@ -150,11 +151,11 @@ fun DesktopScreen(
             if (!state.settings.customScaleEnabled) {
                 baseDensity
             } else {
-                val targetDensity = (fullWidthPx / state.settings.smallestWidthDp.coerceIn(420, 1100))
-                    .coerceIn(baseDensity.density * 0.58f, baseDensity.density * 1.45f)
+                val targetDensity = (fullWidthPx / state.settings.smallestWidthDp.coerceIn(320, 2400))
+                    .coerceIn(baseDensity.density * 0.35f, baseDensity.density * 1.85f)
                 Density(
                     density = targetDensity,
-                    fontScale = (baseDensity.fontScale * state.settings.fontScaleOverride).coerceIn(0.75f, 1.35f)
+                    fontScale = (baseDensity.fontScale * state.settings.fontScaleOverride).coerceIn(0.65f, 1.45f)
                 )
             }
         }
@@ -181,8 +182,7 @@ fun DesktopScreen(
                         .padding(bottom = taskbarHeightDp.dp)
                         .pointerInput(Unit) {
                             detectTapGestures(
-                                onTap = { viewModel.closeOverlays() },
-                                onLongPress = { viewModel.toggleDevMenu(1) }
+                                onTap = { viewModel.closeOverlays() }
                             )
                         }
                 ) {
@@ -208,6 +208,7 @@ fun DesktopScreen(
                             BuiltInAppType.NETFLIX,
                             BuiltInAppType.INSTAGRAM,
                             BuiltInAppType.YOUTUBE,
+                            BuiltInAppType.BLENDER_3D,
                             BuiltInAppType.APP_STORE,
                             BuiltInAppType.FILES,
                             BuiltInAppType.CODE_STUDIO,
@@ -231,7 +232,7 @@ fun DesktopScreen(
                             .padding(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        builtInShortcuts.chunked(4).forEach { col ->
+                        builtInShortcuts.chunked(5).forEach { col ->
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 col.forEach { app ->
                                     DesktopShortcutTile(
@@ -305,6 +306,8 @@ fun DesktopScreen(
                                     initialUrl = win.targetUrl ?: "nvoc://home",
                                     gpuAcceleration = state.settings.browserGpuAcceleration,
                                     defaultDesktopMode = state.settings.browserDesktopMode,
+                                    isGameMode = win.isGameMode,
+                                    gameTurboMode = state.settings.gameTurboMode,
                                     blockPopups = state.settings.browserBlockPopups,
                                     allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
                                     cacheVersion = state.browserCacheVersion,
@@ -315,6 +318,7 @@ fun DesktopScreen(
                                     isYouTubeMode = true,
                                     gpuAcceleration = state.settings.browserGpuAcceleration,
                                     defaultDesktopMode = state.settings.browserDesktopMode,
+                                    gameTurboMode = state.settings.gameTurboMode,
                                     blockPopups = state.settings.browserBlockPopups,
                                     allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
                                     cacheVersion = state.browserCacheVersion,
@@ -323,8 +327,10 @@ fun DesktopScreen(
                                 BuiltInAppType.POKI_GAMES -> NvocBrowserApp(
                                     initialUrl = "https://poki.com",
                                     hideQuickStrip = true,
-                                    gpuAcceleration = state.settings.browserGpuAcceleration,
+                                    gpuAcceleration = true,
                                     defaultDesktopMode = true,
+                                    isGameMode = true,
+                                    gameTurboMode = state.settings.gameTurboMode,
                                     blockPopups = state.settings.browserBlockPopups,
                                     allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
                                     cacheVersion = state.browserCacheVersion,
@@ -333,8 +339,10 @@ fun DesktopScreen(
                                 BuiltInAppType.BGAMES -> NvocBrowserApp(
                                     initialUrl = "https://www.bgames.com",
                                     hideQuickStrip = true,
-                                    gpuAcceleration = state.settings.browserGpuAcceleration,
+                                    gpuAcceleration = true,
                                     defaultDesktopMode = true,
+                                    isGameMode = true,
+                                    gameTurboMode = state.settings.gameTurboMode,
                                     blockPopups = state.settings.browserBlockPopups,
                                     allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
                                     cacheVersion = state.browserCacheVersion,
@@ -345,6 +353,7 @@ fun DesktopScreen(
                                     hideQuickStrip = true,
                                     gpuAcceleration = true,
                                     defaultDesktopMode = true,
+                                    gameTurboMode = state.settings.gameTurboMode,
                                     blockPopups = state.settings.browserBlockPopups,
                                     allowThirdPartyCookies = true,
                                     cacheVersion = state.browserCacheVersion,
@@ -355,10 +364,23 @@ fun DesktopScreen(
                                     hideQuickStrip = true,
                                     gpuAcceleration = state.settings.browserGpuAcceleration,
                                     defaultDesktopMode = state.settings.browserDesktopMode,
+                                    gameTurboMode = state.settings.gameTurboMode,
                                     blockPopups = state.settings.browserBlockPopups,
                                     allowThirdPartyCookies = true,
                                     cacheVersion = state.browserCacheVersion,
                                     onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
+                                )
+                                BuiltInAppType.BLENDER_3D -> NvocBlenderApp(
+                                    storage = viewModel.storage,
+                                    onOpenWebTool = { name, url ->
+                                        viewModel.openApp(
+                                            appType = BuiltInAppType.WEB_APP,
+                                            targetUrl = url,
+                                            customTitle = name,
+                                            forceDesktopUa = true
+                                        )
+                                    },
+                                    onToast = { viewModel.showToast(it) }
                                 )
                                 BuiltInAppType.APP_STORE -> NvocPcAppStoreApp(
                                     onLaunchApp = { catalogApp ->
@@ -393,8 +415,10 @@ fun DesktopScreen(
                                     initialUrl = win.targetUrl ?: "nvoc://home",
                                     localHtmlFilePath = win.targetFilePath,
                                     hideQuickStrip = true,
-                                    gpuAcceleration = state.settings.browserGpuAcceleration,
+                                    gpuAcceleration = state.settings.browserGpuAcceleration || win.isGameMode,
                                     defaultDesktopMode = win.forceDesktopUa || state.settings.browserDesktopMode,
+                                    isGameMode = win.isGameMode,
+                                    gameTurboMode = state.settings.gameTurboMode,
                                     blockPopups = state.settings.browserBlockPopups,
                                     allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
                                     cacheVersion = state.browserCacheVersion
@@ -526,11 +550,12 @@ fun DesktopScreen(
                         modifier = Modifier.align(Alignment.Center)
                     )
 
-                    // 10. Draggable Floating Dev Button
+                    // 10. Draggable Floating Dev Button (Double-tap ONLY)
                     if (state.settings.showDevMenuButton) {
                         FloatingDevButton(
                             isOpen = state.devMenuOpen,
                             onClick = { viewModel.toggleDevMenu() },
+                            onSingleTapHint = { viewModel.showToast("Double-tap Dev button (2×) to open") },
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
                                 .padding(end = 14.dp, bottom = 14.dp)

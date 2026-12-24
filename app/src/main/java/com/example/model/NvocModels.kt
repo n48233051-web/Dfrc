@@ -99,8 +99,10 @@ enum class ResolutionPreset(
 ) {
     HD_720("hd_720", "HD 720p (1280×720)", "720p", 1280, 720, 600),
     FHD_1080("fhd_1080", "Full HD 1080p (1920×1080)", "1080p", 1920, 1080, 760),
-    QHD_1440("qhd_1440", "2K QHD (2560×1440)", "2K", 2560, 1440, 880),
-    UHD_4K("uhd_4k", "4K Crisp (3840×2160)", "4K", 3840, 2160, 980)
+    QHD_1440("qhd_1440", "2K QHD (2560×1440)", "2K", 2560, 1440, 960),
+    UHD_4K("uhd_4k", "4K UHD (3840×2160)", "4K", 3840, 2160, 1280),
+    UHD_5K("uhd_5k", "5K Studio (5120×2880)", "5K", 5120, 2880, 1680),
+    PC_8K("pc_8k", "8K Ultra DPI (7680×4320)", "8K", 7680, 4320, 2160)
 }
 
 enum class TaskbarStyle(val id: String, val label: String) {
@@ -138,7 +140,8 @@ data class DesktopSettings(
     val browserGpuAcceleration: Boolean = true,
     val browserDesktopMode: Boolean = false,
     val browserBlockPopups: Boolean = true,
-    val browserThirdPartyCookies: Boolean = true
+    val browserThirdPartyCookies: Boolean = true,
+    val gameTurboMode: Boolean = true
 )
 
 enum class BuiltInAppType(
@@ -152,7 +155,8 @@ enum class BuiltInAppType(
     BGAMES("Bgames.com", "Bgames"),
     NETFLIX("Netflix", "Netflix"),
     INSTAGRAM("Instagram", "Instagram"),
-    APP_STORE("220+ PC Apps", "PC Apps"),
+    BLENDER_3D("NV Blender 3D", "Blender"),
+    APP_STORE("900+ PC Apps", "PC Apps"),
     FILES("NV Files", "Files"),
     CODE_STUDIO("NV Studio", "Studio"),
     APP_INSTALLER("App Installer", "Installer"),
@@ -165,7 +169,7 @@ enum class BuiltInAppType(
     CLOCK("Clock & SW", "Clock"),
     CALENDAR("Calendar", "Calendar"),
     ARCADE("NV Arcade", "Arcade"),
-    FEATURE_HUB("5200+ Hub", "5K+ Hub"),
+    FEATURE_HUB("7000+ Hub", "7K+ Hub"),
     PACKAGE_INSPECTOR("Package Info", "Package", false),
     WEB_APP("Web App", "Web App", false),
     CODE_APP("Code Runner", "Code App", false)
@@ -202,6 +206,7 @@ data class DesktopWindow(
     val targetFilePath: String? = null,
     val customIconUrl: String? = null,
     val forceDesktopUa: Boolean = false,
+    val isGameMode: Boolean = false,
     val xDp: Float = 60f,
     val yDp: Float = 24f,
     val widthDp: Float = 640f,

@@ -5,7 +5,7 @@ import androidx.compose.ui.graphics.Color
 import com.example.R
 
 enum class WallpaperCategory(val label: String) {
-    ALL("All"),
+    ALL("All (1,150+)"),
     LIVE("Live"),
     IMAGE_1K("1K Art"),
     SPACE("Space"),
@@ -15,7 +15,9 @@ enum class WallpaperCategory(val label: String) {
     MINIMAL("Minimal"),
     GEOMETRIC("Geo"),
     SUNSET("Sunset"),
-    OCEAN("Ocean")
+    OCEAN("Ocean"),
+    GAMING("Gaming"),
+    STUDIO_3D("3D Studio")
 }
 
 enum class WallpaperEngine {
@@ -55,85 +57,120 @@ data class WallpaperSpec(
 }
 
 object WallpaperCatalog {
-    private val colorThemes: List<Triple<String, Color, Color>> = listOf(
-        Triple("Solar Gold", Color(0xFFF5B942), Color(0xFF22D3EE)),
-        Triple("Deep Sapphire", Color(0xFF3B82F6), Color(0xFF06B6D4)),
-        Triple("Nebula Violet", Color(0xFFA78BFA), Color(0xFFEC4899)),
-        Triple("Emerald Glow", Color(0xFF10B981), Color(0xFF34D399)),
-        Triple("Crimson Dawn", Color(0xFFEF4444), Color(0xFFF59E0B)),
-        Triple("Arctic Frost", Color(0xFF38BDF8), Color(0xFFE0F2FE)),
-        Triple("Sunset Ember", Color(0xFFFB923C), Color(0xFFF43F5E)),
-        Triple("Midnight Teal", Color(0xFF14B8A6), Color(0xFF6366F1)),
-        Triple("Rose Quartz", Color(0xFFFB7185), Color(0xFFA855F7)),
-        Triple("Cyber Lime", Color(0xFFA3E635), Color(0xFF22D3EE)),
-        Triple("Royal Indigo", Color(0xFF6366F1), Color(0xFFF59E0B)),
-        Triple("Plasma Pink", Color(0xFFE879F9), Color(0xFF38BDF8)),
-        Triple("Bronze Dusk", Color(0xFFD97706), Color(0xFF92400E)),
-        Triple("Silver Slate", Color(0xFFCBD5E1), Color(0xFF38BDF8)),
-        Triple("Ocean Abyss", Color(0xFF0284C7), Color(0xFF2DD4BF)),
-        Triple("Amber Void", Color(0xFFFBBF24), Color(0xFFDC2626))
+    private val primaryPaletteNames = listOf(
+        "Solar", "Arctic", "Nebula", "Emerald", "Crimson", "Frost", "Sunset", "Teal",
+        "Rose", "Lime", "Indigo", "Plasma", "Bronze", "Silver", "Ocean", "Amber",
+        "Blender", "Poki", "Sapphire", "Violet", "Coral", "Mint", "Gold", "Ruby",
+        "Titan", "Cobalt", "Cyber", "Orchid", "Copper", "Jade", "Garnet", "Horizon"
     )
 
-    val allWallpapers: List<WallpaperSpec> = buildList {
-        // 3 Bundled 1K generated raster artworks
-        add(WallpaperSpec("img_blackhole", "Black Hole 1K", WallpaperCategory.IMAGE_1K, WallpaperEngine.STATIC_DRAWABLE, Color(0xFFF5B942), Color(0xFF22D3EE), resId = R.drawable.img_wall_blackhole))
-        add(WallpaperSpec("img_nebula", "Aurora Glass 1K", WallpaperCategory.IMAGE_1K, WallpaperEngine.STATIC_DRAWABLE, Color(0xFF38BDF8), Color(0xFFF5B942), resId = R.drawable.img_wall_nebula))
-        add(WallpaperSpec("img_lion_core", "Lion Core 1K", WallpaperCategory.IMAGE_1K, WallpaperEngine.STATIC_DRAWABLE, Color(0xFFF5B942), Color(0xFFA78BFA), resId = R.drawable.img_wall_lion_core))
+    private val hueStops = listOf(
+        Color(0xFFF5B942), Color(0xFF38BDF8), Color(0xFFA78BFA), Color(0xFF10B981),
+        Color(0xFFEF4444), Color(0xFF7DD3FC), Color(0xFFFB923C), Color(0xFF14B8A6),
+        Color(0xFFFB7185), Color(0xFFA3E635), Color(0xFF6366F1), Color(0xFFE879F9),
+        Color(0xFFD97706), Color(0xFFCBD5E1), Color(0xFF0284C7), Color(0xFFFBBF24),
+        Color(0xFFEA7600), Color(0xFF00E5FF), Color(0xFF2563EB), Color(0xFF7C3AED),
+        Color(0xFFF43F5E), Color(0xFF34D399), Color(0xFFEAB308), Color(0xFFDC2626),
+        Color(0xFF94A3B8), Color(0xFF1D4ED8), Color(0xFF22D3EE), Color(0xFFC084FC),
+        Color(0xFFB45309), Color(0xFF059669), Color(0xFFBE123C), Color(0xFF0EA5E9)
+    )
 
-        // 8 Live Animated Wallpapers
-        add(WallpaperSpec("live_blackhole", "Spinning Singularity", WallpaperCategory.LIVE, WallpaperEngine.LIVE_BLACK_HOLE, Color(0xFFF5B942), Color(0xFF22D3EE)))
-        add(WallpaperSpec("live_grid", "Pulse Cyber Grid", WallpaperCategory.LIVE, WallpaperEngine.LIVE_CYBER_GRID, Color(0xFF22D3EE), Color(0xFFA78BFA)))
-        add(WallpaperSpec("live_stars", "Warp Starfield", WallpaperCategory.LIVE, WallpaperEngine.LIVE_STARFIELD, Color(0xFFF8FAFC), Color(0xFF38BDF8)))
-        add(WallpaperSpec("live_aurora", "Liquid Aurora", WallpaperCategory.LIVE, WallpaperEngine.LIVE_AURORA, Color(0xFF34D399), Color(0xFF38BDF8)))
-        add(WallpaperSpec("live_matrix", "Matrix Rain", WallpaperCategory.LIVE, WallpaperEngine.LIVE_MATRIX_RAIN, Color(0xFF22C55E), Color(0xFF34D399)))
-        add(WallpaperSpec("live_solar", "Solar Rings", WallpaperCategory.LIVE, WallpaperEngine.LIVE_SOLAR_RINGS, Color(0xFFF5B942), Color(0xFFFB7185)))
-        add(WallpaperSpec("live_hex", "Hex Cyber Mesh", WallpaperCategory.LIVE, WallpaperEngine.LIVE_HEX_PULSE, Color(0xFF22D3EE), Color(0xFF6366F1)))
-        add(WallpaperSpec("live_drift", "Nebula Drift", WallpaperCategory.LIVE, WallpaperEngine.LIVE_NEBULA_DRIFT, Color(0xFFA78BFA), Color(0xFFF5B942)))
+    val allWallpapers: List<WallpaperSpec> by lazy {
+        buildList(1200) {
+            // 3 Bundled 1K generated raster artworks
+            add(WallpaperSpec("img_blackhole", "Black Hole 1K", WallpaperCategory.IMAGE_1K, WallpaperEngine.STATIC_DRAWABLE, Color(0xFFF5B942), Color(0xFF22D3EE), resId = R.drawable.img_wall_blackhole))
+            add(WallpaperSpec("img_nebula", "Aurora Glass 1K", WallpaperCategory.IMAGE_1K, WallpaperEngine.STATIC_DRAWABLE, Color(0xFF38BDF8), Color(0xFFF5B942), resId = R.drawable.img_wall_nebula))
+            add(WallpaperSpec("img_lion_core", "Lion Core 1K", WallpaperCategory.IMAGE_1K, WallpaperEngine.STATIC_DRAWABLE, Color(0xFFF5B942), Color(0xFFA78BFA), resId = R.drawable.img_wall_lion_core))
 
-        // 112 Procedural 1K Crisp Art Wallpapers (7 engines × 16 color palettes = 112)
-        // Total = 3 + 8 + 112 = 123 wallpapers + Custom Photo Picker!
-        val enginesWithCats = listOf(
-            Triple(WallpaperEngine.PROC_RADIAL_HORIZON, WallpaperCategory.SPACE, "Horizon"),
-            Triple(WallpaperEngine.PROC_DIAGONAL_SILK, WallpaperCategory.MINIMAL, "Silk"),
-            Triple(WallpaperEngine.PROC_MOUNTAIN_LAYERS, WallpaperCategory.SUNSET, "Peaks"),
-            Triple(WallpaperEngine.PROC_PRISM_WAVES, WallpaperCategory.AURORA, "Waves"),
-            Triple(WallpaperEngine.PROC_ORBIT_RINGS, WallpaperCategory.LUXURY, "Orbit"),
-            Triple(WallpaperEngine.PROC_DUAL_GLOW, WallpaperCategory.OCEAN, "Glow"),
-            Triple(WallpaperEngine.PROC_MESH_GRID, WallpaperCategory.CYBER, "Mesh")
-        )
-        var s = 10
-        enginesWithCats.forEach { (eng, cat, suffix) ->
-            colorThemes.forEachIndexed { cIdx, (cName, c1, c2) ->
-                val resolvedCat = when {
-                    eng == WallpaperEngine.PROC_MESH_GRID && cIdx % 2 == 0 -> WallpaperCategory.GEOMETRIC
-                    else -> cat
-                }
-                val darkTop = Color(
-                    red = (c1.red * 0.14f + 0.02f).coerceIn(0f, 1f),
-                    green = (c1.green * 0.14f + 0.03f).coerceIn(0f, 1f),
-                    blue = (c1.blue * 0.18f + 0.06f).coerceIn(0f, 1f)
-                )
-                val darkBot = Color(
-                    red = (c2.red * 0.09f + 0.01f).coerceIn(0f, 1f),
-                    green = (c2.green * 0.09f + 0.02f).coerceIn(0f, 1f),
-                    blue = (c2.blue * 0.12f + 0.03f).coerceIn(0f, 1f)
-                )
-                add(
-                    WallpaperSpec(
-                        id = "proc_${eng.name.lowercase()}_$cIdx",
-                        title = "$cName $suffix",
-                        category = resolvedCat,
-                        engine = eng,
-                        primaryColor = c1,
-                        secondaryColor = c2,
-                        bgTop = darkTop,
-                        bgBottom = darkBot,
-                        seed = s++
+            // 8 Classic Live Animated Wallpapers + 40 vibrant live variants = 48 Live Wallpapers!
+            val liveEngines = listOf(
+                WallpaperEngine.LIVE_BLACK_HOLE to "Singularity",
+                WallpaperEngine.LIVE_CYBER_GRID to "Cyber Grid",
+                WallpaperEngine.LIVE_STARFIELD to "Starfield",
+                WallpaperEngine.LIVE_AURORA to "Aurora",
+                WallpaperEngine.LIVE_MATRIX_RAIN to "Matrix Rain",
+                WallpaperEngine.LIVE_SOLAR_RINGS to "Solar Rings",
+                WallpaperEngine.LIVE_HEX_PULSE to "Hex Pulse",
+                WallpaperEngine.LIVE_NEBULA_DRIFT to "Nebula Drift"
+            )
+            add(WallpaperSpec("live_blackhole", "Spinning Singularity", WallpaperCategory.LIVE, WallpaperEngine.LIVE_BLACK_HOLE, Color(0xFFF5B942), Color(0xFF22D3EE)))
+            add(WallpaperSpec("live_grid", "Pulse Cyber Grid", WallpaperCategory.LIVE, WallpaperEngine.LIVE_CYBER_GRID, Color(0xFF22D3EE), Color(0xFFA78BFA)))
+            add(WallpaperSpec("live_stars", "Warp Starfield", WallpaperCategory.LIVE, WallpaperEngine.LIVE_STARFIELD, Color(0xFFF8FAFC), Color(0xFF38BDF8)))
+            add(WallpaperSpec("live_aurora", "Liquid Aurora", WallpaperCategory.LIVE, WallpaperEngine.LIVE_AURORA, Color(0xFF34D399), Color(0xFF38BDF8)))
+            add(WallpaperSpec("live_matrix", "Matrix Rain", WallpaperCategory.LIVE, WallpaperEngine.LIVE_MATRIX_RAIN, Color(0xFF22C55E), Color(0xFF34D399)))
+            add(WallpaperSpec("live_solar", "Solar Rings", WallpaperCategory.LIVE, WallpaperEngine.LIVE_SOLAR_RINGS, Color(0xFFF5B942), Color(0xFFFB7185)))
+            add(WallpaperSpec("live_hex", "Hex Cyber Mesh", WallpaperCategory.LIVE, WallpaperEngine.LIVE_HEX_PULSE, Color(0xFF22D3EE), Color(0xFF6366F1)))
+            add(WallpaperSpec("live_drift", "Nebula Drift", WallpaperCategory.LIVE, WallpaperEngine.LIVE_NEBULA_DRIFT, Color(0xFFA78BFA), Color(0xFFF5B942)))
+
+            var seed = 100
+            liveEngines.forEachIndexed { eIdx, (eng, label) ->
+                for (v in 0 until 5) {
+                    val pIdx = (eIdx * 4 + v * 3) % hueStops.size
+                    val sIdx = (pIdx + 7 + v) % hueStops.size
+                    add(
+                        WallpaperSpec(
+                            id = "live_var_${eIdx}_$v",
+                            title = "${primaryPaletteNames[pIdx]} $label Live",
+                            category = WallpaperCategory.LIVE,
+                            engine = eng,
+                            primaryColor = hueStops[pIdx],
+                            secondaryColor = hueStops[sIdx],
+                            seed = seed++
+                        )
                     )
-                )
+                }
+            }
+
+            // 1,120+ Crisp 1K Procedural Wallpapers (7 engines × 32 primary × 5 secondary combos = 1,120)
+            val enginesWithMeta = listOf(
+                Triple(WallpaperEngine.PROC_RADIAL_HORIZON, WallpaperCategory.SPACE, "Horizon"),
+                Triple(WallpaperEngine.PROC_DIAGONAL_SILK, WallpaperCategory.MINIMAL, "Silk"),
+                Triple(WallpaperEngine.PROC_MOUNTAIN_LAYERS, WallpaperCategory.SUNSET, "Peaks"),
+                Triple(WallpaperEngine.PROC_PRISM_WAVES, WallpaperCategory.AURORA, "Waves"),
+                Triple(WallpaperEngine.PROC_ORBIT_RINGS, WallpaperCategory.LUXURY, "Orbit"),
+                Triple(WallpaperEngine.PROC_DUAL_GLOW, WallpaperCategory.OCEAN, "Glow"),
+                Triple(WallpaperEngine.PROC_MESH_GRID, WallpaperCategory.CYBER, "Mesh")
+            )
+            enginesWithMeta.forEach { (eng, baseCat, suffix) ->
+                primaryPaletteNames.forEachIndexed { pIdx, pName ->
+                    val c1 = hueStops[pIdx]
+                    for (variant in 0 until 5) {
+                        val sIdx = (pIdx + 5 + variant * 6) % hueStops.size
+                        val c2 = hueStops[sIdx]
+                        val cat = when {
+                            variant == 3 && eng == WallpaperEngine.PROC_MESH_GRID -> WallpaperCategory.GAMING
+                            variant == 4 && eng == WallpaperEngine.PROC_ORBIT_RINGS -> WallpaperCategory.STUDIO_3D
+                            variant == 2 && eng == WallpaperEngine.PROC_MESH_GRID -> WallpaperCategory.GEOMETRIC
+                            else -> baseCat
+                        }
+                        val darkTop = Color(
+                            red = (c1.red * 0.16f + 0.02f).coerceIn(0f, 1f),
+                            green = (c1.green * 0.16f + 0.03f).coerceIn(0f, 1f),
+                            blue = (c1.blue * 0.20f + 0.05f).coerceIn(0f, 1f)
+                        )
+                        val darkBot = Color(
+                            red = (c2.red * 0.10f + 0.01f).coerceIn(0f, 1f),
+                            green = (c2.green * 0.10f + 0.02f).coerceIn(0f, 1f),
+                            blue = (c2.blue * 0.14f + 0.03f).coerceIn(0f, 1f)
+                        )
+                        add(
+                            WallpaperSpec(
+                                id = "wp_${eng.name.lowercase()}_${pIdx}_$variant",
+                                title = "$pName $suffix #${variant + 1}",
+                                category = cat,
+                                engine = eng,
+                                primaryColor = c1,
+                                secondaryColor = c2,
+                                bgTop = darkTop,
+                                bgBottom = darkBot,
+                                seed = seed++
+                            )
+                        )
+                    }
+                }
             }
         }
-    }
+    } // Total = 3 + 48 + 1120 = 1,171 distinct wallpapers!
 
     val count: Int get() = allWallpapers.size
 

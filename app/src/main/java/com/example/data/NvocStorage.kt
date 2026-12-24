@@ -398,6 +398,7 @@ class NvocStorage(private val context: Context) {
             .put("browserDesktopMode", s.browserDesktopMode)
             .put("browserBlockPopups", s.browserBlockPopups)
             .put("browserThirdPartyCookies", s.browserThirdPartyCookies)
+            .put("gameTurboMode", s.gameTurboMode)
         prefs.edit().putString("desktop_settings", json.toString()).apply()
     }
 
@@ -434,13 +435,14 @@ class NvocStorage(private val context: Context) {
                 showDevMenuButton = o.optBoolean("showDevMenuButton", true),
                 resolutionPreset = ResolutionPreset.entries.find { it.id == o.optString("resolutionPreset") }
                     ?: ResolutionPreset.FHD_1080,
-                smallestWidthDp = o.optInt("smallestWidthDp", 720).coerceIn(360, 1200),
+                smallestWidthDp = o.optInt("smallestWidthDp", 720).coerceIn(320, 2400),
                 customScaleEnabled = o.optBoolean("customScaleEnabled", false),
-                fontScaleOverride = o.optDouble("fontScaleOverride", 1.0).toFloat().coerceIn(0.75f, 1.35f),
+                fontScaleOverride = o.optDouble("fontScaleOverride", 1.0).toFloat().coerceIn(0.65f, 1.45f),
                 browserGpuAcceleration = o.optBoolean("browserGpuAcceleration", true),
                 browserDesktopMode = o.optBoolean("browserDesktopMode", false),
                 browserBlockPopups = o.optBoolean("browserBlockPopups", true),
-                browserThirdPartyCookies = o.optBoolean("browserThirdPartyCookies", true)
+                browserThirdPartyCookies = o.optBoolean("browserThirdPartyCookies", true),
+                gameTurboMode = o.optBoolean("gameTurboMode", true)
             )
         }.getOrDefault(DesktopSettings())
     }

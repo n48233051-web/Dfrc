@@ -182,6 +182,8 @@ fun NvocBrowserApp(
     hideQuickStrip: Boolean = false,
     gpuAcceleration: Boolean = true,
     defaultDesktopMode: Boolean = false,
+    isGameMode: Boolean = false,
+    gameTurboMode: Boolean = true,
     blockPopups: Boolean = true,
     allowThirdPartyCookies: Boolean = true,
     cacheVersion: Int = 0,
@@ -212,8 +214,14 @@ fun NvocBrowserApp(
         }
     }
 
+    val turboActive = isGameMode || gameTurboMode
+    val effectiveHardware = (gpuAcceleration || turboActive) && !useSoftwareLayer
+
     val applyUserAgent: (WebView, Boolean) -> Unit = { wv, isDesk ->
         wv.settings.userAgentString = if (isDesk) DESKTOP_CHROME_UA else MOBILE_CHROME_UA
+        wv.settings.useWideViewPort = isDesk || isGameMode
+        wv.settings.loadWithOverviewMode = isDesk || isGameMode
+        wv.setInitialScale(0)
     }
 
     val loadTargetInView: (WebView, String) -> Unit = { wv, target ->
@@ -364,37 +372,77 @@ fun NvocBrowserApp(
                 }
             }
 
-            // Desktop / Mobile UA Toggle
-            IconButton(
-                onClick = {
-                    val next = !desktopMode
-                    desktopMode = next
-                    webViewRef?.let {
-                        applyUserAgent(it, next)
-                        it.reload()
+            // Clearly visible Desktop Site toggle pill
+            Spacer(Modifier.width(4.dp))
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (desktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                border = BorderStroke(
+                    1.dp,
+                    if (desktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+                ),
+                modifier = Modifier
+                    .height(28.dp)
+                    .clickable {
+                        val next = !desktopMode
+                        desktopMode = next
+                        webViewRef?.let {
+                            applyUserAgent(it, next)
+                            it.reload()
+                        }
                     }
-                },
-                modifier = Modifier.testTag("browser_desktop_mode_toggle")
+                    .testTag("browser_desktop_mode_toggle")
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Computer,
-                    contentDescription = "Toggle Desktop Mode",
-                    tint = if (desktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Computer,
+                        contentDescription = "Toggle Desktop Site",
+                        tint = if (desktopMode) ObsidianVoid else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = if (desktopMode) "Desktop ON" else "Desktop",
+                        color = if (desktopMode) ObsidianVoid else MaterialTheme.colorScheme.onSurface,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
-            // GPU Turbo toggle
-            IconButton(
-                onClick = { recreateWebView(false, !useSoftwareLayer) },
-                modifier = Modifier.testTag("browser_gpu_toggle")
+            // Ultra-Smooth Game Turbo / GPU Toggle Pill
+            Spacer(Modifier.width(4.dp))
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (effectiveHardware) VerifiedGreen.copy(alpha = 0.2f) else WarningAmber.copy(alpha = 0.2f),
+                border = BorderStroke(1.dp, if (effectiveHardware) VerifiedGreen.copy(alpha = 0.7f) else WarningAmber.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .height(28.dp)
+                    .clickable { recreateWebView(false, !useSoftwareLayer) }
+                    .testTag("browser_gpu_toggle")
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Speed,
-                    contentDescription = "Toggle GPU Acceleration",
-                    tint = if (!useSoftwareLayer) VerifiedGreen else WarningAmber,
-                    modifier = Modifier.size(18.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Speed,
+                        contentDescription = "Toggle GPU Turbo",
+                        tint = if (effectiveHardware) VerifiedGreen else WarningAmber,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = if (isGameMode && effectiveHardware) "TURBO" else if (effectiveHardware) "GPU" else "SAFE",
+                        color = if (effectiveHardware) VerifiedGreen else WarningAmber,
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             if (localHtmlFilePath == null && addressText != NVOC_START_PORTAL_URL) {
@@ -524,9 +572,11 @@ fun NvocBrowserApp(
                             WebView(ctx).apply {
                                 // Hardware acceleration eliminates lag on Poki, Bgames, YouTube, Netflix & Instagram
                                 setLayerType(
-                                    if (useSoftwareLayer) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_HARDWARE,
+                                    if (effectiveHardware) View.LAYER_TYPE_HARDWARE else View.LAYER_TYPE_SOFTWARE,
                                     null
                                 )
+                                isVerticalScrollBarEnabled = !turboActive
+                                isHorizontalScrollBarEnabled = !turboActive
                                 isScrollbarFadingEnabled = true
                                 overScrollMode = View.OVER_SCROLL_NEVER
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -539,8 +589,8 @@ fun NvocBrowserApp(
                                 settings.allowContentAccess = true
                                 settings.mediaPlaybackRequiresUserGesture = false
                                 settings.cacheMode = WebSettings.LOAD_DEFAULT
-                                settings.useWideViewPort = true
-                                settings.loadWithOverviewMode = true
+                                settings.useWideViewPort = desktopMode || isGameMode
+                                settings.loadWithOverviewMode = desktopMode || isGameMode
                                 settings.builtInZoomControls = true
                                 settings.displayZoomControls = false
                                 settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE

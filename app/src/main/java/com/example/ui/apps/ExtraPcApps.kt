@@ -318,7 +318,7 @@ fun NvocNotesApp(storage: NvocStorage) {
             }
             if (isEmpty()) {
                 add("Welcome to NVOC Sticky Notes! Tap + to add a new note.")
-                add("Tip: Press Ctrl+K (Search Hub) on the taskbar to browse 5,200+ features.")
+                add("Tip: Press Ctrl+K (Search Hub) on the taskbar to browse 7,000+ features.")
             }
         }
     }
@@ -479,7 +479,8 @@ fun NvocClockApp() {
 @Composable
 fun NvocCalendarApp() {
     val cal = remember { Calendar.getInstance() }
-    val monthTitle = remember { SimpleDateFormat("MMMM yyyy", Locale.getDefault()).format(cal.time) }
+    val locale = androidx.compose.ui.platform.LocalLocale.current.platformLocale
+    val monthTitle = remember(locale) { SimpleDateFormat("MMMM yyyy", locale).format(cal.time) }
     val today = remember { cal.get(Calendar.DAY_OF_MONTH) }
     val daysInMonth = remember { cal.getActualMaximum(Calendar.DAY_OF_MONTH) }
     var selectedDay by remember { mutableIntStateOf(today) }

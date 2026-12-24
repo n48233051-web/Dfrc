@@ -88,7 +88,7 @@ fun NvocFeatureHubApp(
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Search 5,200+ features, cursors, wallpapers, window tools...", fontSize = 11.sp) },
+            placeholder = { Text("Search ${FeatureCatalog.totalCount} features, Blender 3D, Game Turbo, cursors, walls...", fontSize = 11.sp) },
             leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(16.dp)) },
             singleLine = true,
             shape = RoundedCornerShape(10.dp),

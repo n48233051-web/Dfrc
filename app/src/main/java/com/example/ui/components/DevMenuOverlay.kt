@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,41 +93,62 @@ private const val GITHUB_RELEASES_URL = "https://github.com/n48233051-web/Dfrc/r
 fun FloatingDevButton(
     isOpen: Boolean,
     onClick: () -> Unit,
+    onSingleTapHint: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
 
-    Surface(
-        shape = CircleShape,
-        color = Color(0xE80A1224),
-        border = BorderStroke(
-            width = 1.5.dp,
-            brush = Brush.linearGradient(
-                listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
-            )
-        ),
-        shadowElevation = 14.dp,
+    Box(
         modifier = modifier
             .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
-                    offsetX = (offsetX + dragAmount.x).coerceIn(-600f, 80f)
-                    offsetY = (offsetY + dragAmount.y).coerceIn(-450f, 80f)
+                    offsetX = (offsetX + dragAmount.x).coerceIn(-680f, 80f)
+                    offsetY = (offsetY + dragAmount.y).coerceIn(-480f, 80f)
                 }
             }
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .pointerInput(onClick, onSingleTapHint) {
+                detectTapGestures(
+                    onTap = { onSingleTapHint() },
+                    onDoubleTap = { onClick() }
+                )
+            }
             .testTag("floating_dev_menu_button")
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = if (isOpen) Icons.Rounded.Close else Icons.Rounded.Build,
-                contentDescription = "Open Dev Menu",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+        Surface(
+            shape = CircleShape,
+            color = Color(0xE80A1224),
+            border = BorderStroke(
+                width = 1.5.dp,
+                brush = Brush.linearGradient(
+                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary)
+                )
+            ),
+            shadowElevation = 14.dp,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = if (isOpen) Icons.Rounded.Close else Icons.Rounded.Build,
+                    contentDescription = "Double-tap to open Dev Menu",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Surface(
+            shape = RoundedCornerShape(6.dp),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.align(Alignment.TopEnd)
+        ) {
+            Text(
+                text = "2×",
+                color = ObsidianVoid,
+                fontSize = 8.sp,
+                fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
             )
         }
     }
@@ -393,6 +415,10 @@ fun DevMenuPanel(
                                     TogglePair("PC Cursor", state.settings.cursorEnabled) { v -> onUpdateSettings { it.copy(cursorEnabled = v) } }
                                     TogglePair("Trackpad", state.settings.showTrackpadDock) { v -> onUpdateSettings { it.copy(showTrackpadDock = v) } }
                                 }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    TogglePair("Game Turbo", state.settings.gameTurboMode) { v -> onUpdateSettings { it.copy(gameTurboMode = v, browserGpuAcceleration = true) } }
+                                    TogglePair("Dev 2×Hint", state.settings.showDevMenuButton) { v -> onUpdateSettings { it.copy(showDevMenuButton = v) } }
+                                }
                             }
                             item {
                                 Text("Window Radius: ${state.settings.windowCornerRadiusDp}dp • Opacity: ${(state.settings.windowOpacity * 100).toInt()}%", fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily)
@@ -481,20 +507,20 @@ fun DevMenuPanel(
                             }
                             item {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Smallest Width (DPI)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Text("Smallest Width (Ultra DPI)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                     Text("${state.settings.smallestWidthDp} dp", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Slider(
-                                    value = state.settings.smallestWidthDp.toFloat(),
+                                    value = state.settings.smallestWidthDp.toFloat().coerceIn(320f, 2400f),
                                     onValueChange = { v ->
                                         onUpdateSettings {
                                             it.copy(smallestWidthDp = v.roundToInt(), customScaleEnabled = true)
                                         }
                                     },
-                                    valueRange = 420f..1100f
+                                    valueRange = 320f..2400f
                                 )
                                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    items(listOf(480, 600, 720, 840, 960, 1080)) { sw ->
+                                    items(listOf(360, 480, 600, 720, 960, 1200, 1440, 1680, 1920, 2160, 2400)) { sw ->
                                         FilterChip(
                                             selected = state.settings.smallestWidthDp == sw,
                                             onClick = {
@@ -508,12 +534,12 @@ fun DevMenuPanel(
                             item {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text("Font Scale", fontSize = 11.sp)
-                                    Text("%.2fx".format(state.settings.fontScaleOverride), fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp)
+                                    Text("%.2fx".format(java.util.Locale.US, state.settings.fontScaleOverride), fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp)
                                 }
                                 Slider(
-                                    value = state.settings.fontScaleOverride,
+                                    value = state.settings.fontScaleOverride.coerceIn(0.65f, 1.45f),
                                     onValueChange = { v -> onUpdateSettings { it.copy(fontScaleOverride = v, customScaleEnabled = true) } },
-                                    valueRange = 0.80f..1.25f
+                                    valueRange = 0.65f..1.45f
                                 )
                             }
                         }
@@ -559,7 +585,7 @@ fun DevMenuPanel(
                             item {
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(onClick = onClearCache) { Text("Clear Web Cache", fontSize = 10.sp) }
-                                    OutlinedButton(onClick = { onOpenApp(BuiltInAppType.APP_STORE) }) { Text("220+ Store", fontSize = 10.sp) }
+                                    OutlinedButton(onClick = { onOpenApp(BuiltInAppType.APP_STORE) }) { Text("${PcAppCatalog.count}+ Store", fontSize = 10.sp) }
                                     OutlinedButton(onClick = { onOpenApp(BuiltInAppType.TERMINAL) }) { Text("Terminal", fontSize = 10.sp) }
                                 }
                                 Spacer(Modifier.height(6.dp))

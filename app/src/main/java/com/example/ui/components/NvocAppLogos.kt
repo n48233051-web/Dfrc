@@ -138,6 +138,22 @@ fun NvocAppLogo(
                 drawCircle(Color.White, radius = w * 0.05f, center = Offset(w * 0.66f, h * 0.34f))
             }
 
+            BuiltInAppType.BLENDER_3D -> {
+                // Iconic Blender-inspired orange 3-ray vortex with crisp white & deep blue eye
+                drawRoundRect(
+                    color = Color(0xFF0F172A),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
+                )
+                drawLine(Color(0xFFEA7600), Offset(w * 0.26f, h * 0.30f), Offset(cx, h * 0.44f), strokeWidth = w * 0.13f, cap = StrokeCap.Round)
+                drawLine(Color(0xFFEA7600), Offset(w * 0.20f, h * 0.56f), Offset(cx, h * 0.52f), strokeWidth = w * 0.13f, cap = StrokeCap.Round)
+                drawLine(Color(0xFFEA7600), Offset(w * 0.30f, h * 0.78f), Offset(cx, h * 0.60f), strokeWidth = w * 0.13f, cap = StrokeCap.Round)
+                drawCircle(Color(0xFFEA7600), radius = w * 0.27f, center = Offset(w * 0.58f, h * 0.56f))
+                drawCircle(Color.White, radius = w * 0.16f, center = Offset(w * 0.58f, h * 0.56f))
+                drawCircle(Color(0xFF265787), radius = w * 0.10f, center = Offset(w * 0.58f, h * 0.56f))
+            }
+
             BuiltInAppType.APP_STORE -> {
                 // Windows 11 glass store bag with 4-tile accent grid
                 drawRoundRect(

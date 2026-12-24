@@ -208,7 +208,7 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             for (i in 1..steps) {
                 delay(120)
                 val pct = i.toFloat() / steps.toFloat()
-                val speed = "%.1f MB/s".format(8.4f + Random.nextFloat() * 14.2f)
+                val speed = "%.1f MB/s".format(java.util.Locale.US, 8.4f + Random.nextFloat() * 14.2f)
                 updateDriver(driverId) { it.copy(progress = pct, speedLabel = speed) }
             }
             withContext(Dispatchers.IO) {
@@ -272,9 +272,10 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             BuiltInAppType.BROWSER, BuiltInAppType.YOUTUBE,
             BuiltInAppType.POKI_GAMES, BuiltInAppType.BGAMES,
             BuiltInAppType.NETFLIX, BuiltInAppType.INSTAGRAM -> 700f to 360f
-            BuiltInAppType.APP_STORE -> 700f to 365f
+            BuiltInAppType.BLENDER_3D -> 740f to 372f
+            BuiltInAppType.APP_STORE -> 710f to 365f
             BuiltInAppType.FILES, BuiltInAppType.CODE_STUDIO -> 640f to 340f
-            BuiltInAppType.SETTINGS, BuiltInAppType.APP_INSTALLER, BuiltInAppType.FEATURE_HUB -> 680f to 355f
+            BuiltInAppType.SETTINGS, BuiltInAppType.APP_INSTALLER, BuiltInAppType.FEATURE_HUB -> 690f to 355f
             BuiltInAppType.TERMINAL -> 560f to 300f
             BuiltInAppType.MONITOR -> 520f to 300f
             BuiltInAppType.CALCULATOR -> 340f to 335f
@@ -287,6 +288,11 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             BuiltInAppType.WEB_APP, BuiltInAppType.CODE_APP -> 680f to 350f
         }
         windowCounter += 1
+        val isGame = appType == BuiltInAppType.POKI_GAMES || appType == BuiltInAppType.BGAMES ||
+            (targetUrl?.contains("poki", ignoreCase = true) == true) ||
+            (targetUrl?.contains("bgames", ignoreCase = true) == true) ||
+            (targetUrl?.contains("crazygames", ignoreCase = true) == true) ||
+            (targetUrl?.contains("game", ignoreCase = true) == true)
         val win = DesktopWindow(
             id = "win_${UUID.randomUUID().toString().take(8)}",
             title = customTitle ?: appType.title,
@@ -295,7 +301,8 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             targetUrl = targetUrl,
             targetFilePath = targetFilePath,
             customIconUrl = customIconUrl,
-            forceDesktopUa = forceDesktopUa || appType == BuiltInAppType.NETFLIX || appType == BuiltInAppType.POKI_GAMES || appType == BuiltInAppType.BGAMES,
+            forceDesktopUa = forceDesktopUa || appType == BuiltInAppType.NETFLIX || isGame,
+            isGameMode = isGame,
             xDp = 36f + offset,
             yDp = 12f + (offset * 0.4f),
             widthDp = w,
@@ -592,6 +599,21 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             com.example.data.FeatureActionType.TOGGLE_DARK_MODE -> updateSettings { it.copy(isDarkMode = !it.isDarkMode) }
             com.example.data.FeatureActionType.TOGGLE_TRACKPAD -> updateSettings { it.copy(showTrackpadDock = !it.showTrackpadDock, cursorEnabled = true) }
             com.example.data.FeatureActionType.TOGGLE_CLOCK -> updateSettings { it.copy(showDesktopClock = !it.showDesktopClock) }
+            com.example.data.FeatureActionType.TOGGLE_GAME_TURBO -> {
+                val next = !_uiState.value.settings.gameTurboMode
+                updateSettings { it.copy(gameTurboMode = next, browserGpuAcceleration = true) }
+                showToast(if (next) "⚡ Game Turbo ON (Ultra-Smooth GPU)" else "Game Turbo OFF")
+            }
+            com.example.data.FeatureActionType.TOGGLE_DESKTOP_SITE -> {
+                val next = !_uiState.value.settings.browserDesktopMode
+                updateSettings { it.copy(browserDesktopMode = next) }
+                showToast(if (next) "Desktop Site ON for web apps" else "Mobile Site ON for web apps")
+            }
+            com.example.data.FeatureActionType.SET_DPI -> {
+                val sw = (item.payload.toIntOrNull() ?: 720).coerceIn(320, 2400)
+                updateSettings { it.copy(smallestWidthDp = sw, customScaleEnabled = true) }
+                showToast("✓ Smallest Width DPI set to ${sw}dp")
+            }
             com.example.data.FeatureActionType.OPEN_SETUP -> goToSetup()
             com.example.data.FeatureActionType.REPLAY_BOOT -> replayBoot()
             com.example.data.FeatureActionType.SET_OPACITY -> {

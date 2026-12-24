@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
@@ -70,6 +71,7 @@ fun appIconFor(type: BuiltInAppType): ImageVector = when (type) {
     BuiltInAppType.BGAMES -> Icons.Rounded.SportsEsports
     BuiltInAppType.NETFLIX -> Icons.Rounded.Movie
     BuiltInAppType.INSTAGRAM -> Icons.Rounded.PhotoCamera
+    BuiltInAppType.BLENDER_3D -> Icons.Rounded.ViewInAr
     BuiltInAppType.APP_STORE -> Icons.Rounded.Storefront
     BuiltInAppType.FILES -> Icons.Rounded.Folder
     BuiltInAppType.CODE_STUDIO -> Icons.Rounded.Code
