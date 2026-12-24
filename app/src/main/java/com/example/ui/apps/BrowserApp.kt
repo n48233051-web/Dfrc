@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -14,6 +16,7 @@ import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -33,10 +37,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -49,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,10 +79,15 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SingularityCyan
 import com.example.ui.theme.SolarGold
+import com.example.ui.theme.VerifiedGreen
 import com.example.ui.theme.WarningAmber
 import java.io.File
 
 private const val NVOC_START_PORTAL_URL = "nvoc://home"
+private const val DESKTOP_CHROME_UA =
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+private const val MOBILE_CHROME_UA =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 private fun buildStartPortalHtml(): String = """
     <!DOCTYPE html>
@@ -95,7 +107,7 @@ private fun buildStartPortalHtml(): String = """
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          padding: 24px;
+          padding: 20px;
         }
         .badge {
           font-size: 11px;
@@ -104,43 +116,45 @@ private fun buildStartPortalHtml(): String = """
           border: 1px solid rgba(34,211,238,0.4);
           border-radius: 99px;
           padding: 4px 12px;
-          margin-bottom: 12px;
+          margin-bottom: 10px;
         }
-        h1 { font-size: 28px; letter-spacing: 3px; color: #f5b942; margin-bottom: 6px; }
-        p { color: #94a3b8; font-size: 13px; margin-bottom: 22px; }
+        h1 { font-size: 26px; letter-spacing: 3px; color: #f5b942; margin-bottom: 4px; }
+        p { color: #94a3b8; font-size: 12px; margin-bottom: 18px; }
         .grid {
           display: grid;
-          grid-template-columns: repeat(3, minmax(110px, 150px));
-          gap: 12px;
+          grid-template-columns: repeat(4, minmax(96px, 136px));
+          gap: 10px;
           width: 100%;
-          max-width: 480px;
+          max-width: 580px;
         }
         a.card {
           text-decoration: none;
           color: #f8fafc;
-          background: rgba(20, 27, 45, 0.85);
+          background: rgba(20, 27, 45, 0.88);
           border: 1px solid rgba(255,255,255,0.12);
           border-radius: 12px;
-          padding: 14px 10px;
+          padding: 12px 8px;
           text-align: center;
-          font-size: 13px;
-          font-weight: 600;
+          font-size: 12px;
+          font-weight: 700;
         }
         a.card:active { border-color: #f5b942; }
-        .sub { display: block; font-size: 10px; color: #94a3b8; font-weight: 400; margin-top: 3px; }
+        .sub { display: block; font-size: 9px; color: #94a3b8; font-weight: 400; margin-top: 3px; }
       </style>
     </head>
     <body>
-      <div class="badge">NV.iso • WEB PROCESSOR</div>
+      <div class="badge">NV.iso • GPU TURBO ENGINE</div>
       <h1>NV BROWSER</h1>
-      <p>Fast, crash-isolated browsing for NVOC Desktop</p>
+      <p>Fast hardware-accelerated web, games &amp; streaming</p>
       <div class="grid">
-        <a class="card" href="https://www.google.com">Google<span class="sub">Search Engine</span></a>
+        <a class="card" href="https://poki.com">Poki Games<span class="sub">Free Games</span></a>
+        <a class="card" href="https://www.bgames.com">Bgames<span class="sub">Arcade Games</span></a>
+        <a class="card" href="https://www.netflix.com">Netflix<span class="sub">Streaming</span></a>
+        <a class="card" href="https://www.instagram.com">Instagram<span class="sub">Reels &amp; Chat</span></a>
         <a class="card" href="https://m.youtube.com">YouTube<span class="sub">Video &amp; Music</span></a>
-        <a class="card" href="https://en.m.wikipedia.org">Wikipedia<span class="sub">Knowledge Base</span></a>
-        <a class="card" href="https://github.com">GitHub<span class="sub">Code &amp; Repos</span></a>
-        <a class="card" href="https://developer.mozilla.org">MDN Docs<span class="sub">Web Dev</span></a>
-        <a class="card" href="https://news.ycombinator.com">Hacker News<span class="sub">Tech Feed</span></a>
+        <a class="card" href="https://www.google.com">Google<span class="sub">Search Engine</span></a>
+        <a class="card" href="https://github.com">GitHub<span class="sub">Code &amp; APKs</span></a>
+        <a class="card" href="https://en.m.wikipedia.org">Wikipedia<span class="sub">Knowledge</span></a>
       </div>
     </body>
     </html>
@@ -165,18 +179,42 @@ fun NvocBrowserApp(
     initialUrl: String = NVOC_START_PORTAL_URL,
     localHtmlFilePath: String? = null,
     isYouTubeMode: Boolean = false,
+    hideQuickStrip: Boolean = false,
+    gpuAcceleration: Boolean = true,
+    defaultDesktopMode: Boolean = false,
+    blockPopups: Boolean = true,
+    allowThirdPartyCookies: Boolean = true,
+    cacheVersion: Int = 0,
     onInstallCurrentSite: (title: String, url: String) -> Unit = { _, _ -> }
 ) {
-    val homeTarget = if (isYouTubeMode) "https://m.youtube.com" else NVOC_START_PORTAL_URL
-    var activeUrl by remember { mutableStateOf(localHtmlFilePath?.let { "file://$it" } ?: initialUrl) }
-    var addressText by remember { mutableStateOf(localHtmlFilePath?.let { "file://$it" } ?: initialUrl) }
+    val homeTarget = if (isYouTubeMode) "https://m.youtube.com" else initialUrl
+    var activeUrl by remember(initialUrl, localHtmlFilePath) {
+        mutableStateOf(localHtmlFilePath?.let { "file://$it" } ?: initialUrl)
+    }
+    var addressText by remember(initialUrl, localHtmlFilePath) {
+        mutableStateOf(localHtmlFilePath?.let { "file://$it" } ?: initialUrl)
+    }
     var currentTitle by remember { mutableStateOf(if (isYouTubeMode) "YouTube" else "NV Browser") }
     var loadProgress by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var rendererCrashed by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var useSoftwareLayer by remember { mutableStateOf(true) }
+    // Default to GPU hardware acceleration to eliminate browser lag; fallback to software only after crash
+    var useSoftwareLayer by remember(gpuAcceleration) { mutableStateOf(!gpuAcceleration) }
+    var desktopMode by remember(defaultDesktopMode) { mutableStateOf(defaultDesktopMode) }
     var webViewInstanceKey by remember { mutableIntStateOf(0) }
+    var customFullscreenView by remember { mutableStateOf<View?>(null) }
+    var customViewCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+
+    LaunchedEffect(cacheVersion) {
+        if (cacheVersion > 0) {
+            runCatching { webViewRef?.clearCache(true) }
+        }
+    }
+
+    val applyUserAgent: (WebView, Boolean) -> Unit = { wv, isDesk ->
+        wv.settings.userAgentString = if (isDesk) DESKTOP_CHROME_UA else MOBILE_CHROME_UA
+    }
 
     val loadTargetInView: (WebView, String) -> Unit = { wv, target ->
         errorMessage = null
@@ -216,7 +254,7 @@ fun NvocBrowserApp(
         errorMessage = null
         if (rendererCrashed) {
             rendererCrashed = false
-            useSoftwareLayer = true
+            useSoftwareLayer = !gpuAcceleration
             webViewInstanceKey += 1
         } else {
             val wv = webViewRef
@@ -226,12 +264,14 @@ fun NvocBrowserApp(
         }
     }
 
-    val recreateWebView: (safePortal: Boolean) -> Unit = { safePortal ->
+    val recreateWebView: (safePortal: Boolean, forceSoft: Boolean) -> Unit = { safePortal, forceSoft ->
         safeDestroyWebView(webViewRef)
         webViewRef = null
+        customFullscreenView = null
+        customViewCallback = null
         rendererCrashed = false
         errorMessage = null
-        useSoftwareLayer = true
+        useSoftwareLayer = forceSoft
         if (safePortal) {
             activeUrl = NVOC_START_PORTAL_URL
             addressText = NVOC_START_PORTAL_URL
@@ -241,6 +281,7 @@ fun NvocBrowserApp(
 
     DisposableEffect(webViewInstanceKey) {
         onDispose {
+            runCatching { customViewCallback?.onCustomViewHidden() }
             safeDestroyWebView(webViewRef)
             webViewRef = null
         }
@@ -251,8 +292,8 @@ fun NvocBrowserApp(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
+                .height(42.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f))
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -265,7 +306,7 @@ fun NvocBrowserApp(
             IconButton(
                 onClick = {
                     if (rendererCrashed || webViewRef == null) {
-                        recreateWebView(false)
+                        recreateWebView(false, useSoftwareLayer)
                     } else {
                         errorMessage = null
                         webViewRef?.reload()
@@ -286,7 +327,7 @@ fun NvocBrowserApp(
             // URL Input Field
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.background.copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.88f),
                 modifier = Modifier
                     .weight(1f)
                     .height(30.dp)
@@ -323,6 +364,39 @@ fun NvocBrowserApp(
                 }
             }
 
+            // Desktop / Mobile UA Toggle
+            IconButton(
+                onClick = {
+                    val next = !desktopMode
+                    desktopMode = next
+                    webViewRef?.let {
+                        applyUserAgent(it, next)
+                        it.reload()
+                    }
+                },
+                modifier = Modifier.testTag("browser_desktop_mode_toggle")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Computer,
+                    contentDescription = "Toggle Desktop Mode",
+                    tint = if (desktopMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
+            // GPU Turbo toggle
+            IconButton(
+                onClick = { recreateWebView(false, !useSoftwareLayer) },
+                modifier = Modifier.testTag("browser_gpu_toggle")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Speed,
+                    contentDescription = "Toggle GPU Acceleration",
+                    tint = if (!useSoftwareLayer) VerifiedGreen else WarningAmber,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+
             if (localHtmlFilePath == null && addressText != NVOC_START_PORTAL_URL) {
                 IconButton(
                     onClick = { onInstallCurrentSite(currentTitle, addressText) },
@@ -339,21 +413,26 @@ fun NvocBrowserApp(
         }
 
         // Quick Bookmark Strip (Browser mode)
-        if (!isYouTubeMode && localHtmlFilePath == null) {
+        if (!hideQuickStrip && !isYouTubeMode && localHtmlFilePath == null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.background.copy(alpha = 0.65f))
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 listOf(
                     "Home" to NVOC_START_PORTAL_URL,
-                    "Google" to "https://www.google.com",
+                    "Poki" to "https://poki.com",
+                    "Bgames" to "https://www.bgames.com",
+                    "Netflix" to "https://www.netflix.com",
+                    "Instagram" to "https://www.instagram.com",
                     "YouTube" to "https://m.youtube.com",
-                    "Wikipedia" to "https://en.m.wikipedia.org",
+                    "Google" to "https://www.google.com",
                     "GitHub" to "https://github.com",
-                    "MDN Web" to "https://developer.mozilla.org"
+                    "Wikipedia" to "https://en.m.wikipedia.org",
+                    "MDN" to "https://developer.mozilla.org"
                 ).forEach { (label, url) ->
                     Text(
                         text = label,
@@ -361,7 +440,7 @@ fun NvocBrowserApp(
                         fontSize = 10.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
                             .clickable { navigateTo(url) }
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                     )
@@ -380,7 +459,7 @@ fun NvocBrowserApp(
             )
         }
 
-        // WebView Surface with full Renderer Crash Isolation
+        // WebView Surface with GPU Acceleration + Crash Isolation
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -414,26 +493,26 @@ fun NvocBrowserApp(
                             style = MaterialTheme.typography.titleMedium
                         )
                         Text(
-                            text = "The browser engine process stopped unexpectedly. NVOC isolated the issue so your desktop stays running.",
+                            text = "The browser engine stopped unexpectedly. NVOC isolated it and switched to safe rendering mode.",
                             color = Color(0xFF94A3B8),
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(
-                                onClick = { recreateWebView(true) },
+                                onClick = { recreateWebView(true, true) },
                                 border = BorderStroke(1.dp, SingularityCyan.copy(alpha = 0.6f))
                             ) {
                                 Text("Start Portal", color = SingularityCyan, fontSize = 11.sp)
                             }
                             Button(
-                                onClick = { recreateWebView(false) },
+                                onClick = { recreateWebView(false, true) },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SolarGold,
                                     contentColor = ObsidianVoid
                                 )
                             ) {
-                                Text("Reload Page", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                Text("Safe Reload", fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             }
                         }
                     }
@@ -443,25 +522,37 @@ fun NvocBrowserApp(
                     AndroidView(
                         factory = { ctx ->
                             WebView(ctx).apply {
-                                // Use software layer type for rock-solid stability inside Compose overlays/emulators
+                                // Hardware acceleration eliminates lag on Poki, Bgames, YouTube, Netflix & Instagram
                                 setLayerType(
-                                    if (useSoftwareLayer) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE,
+                                    if (useSoftwareLayer) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_HARDWARE,
                                     null
                                 )
+                                isScrollbarFadingEnabled = true
+                                overScrollMode = View.OVER_SCROLL_NEVER
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
+                                    setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
                                 }
 
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
                                 settings.allowFileAccess = !localHtmlFilePath.isNullOrBlank()
                                 settings.allowContentAccess = true
-                                settings.mediaPlaybackRequiresUserGesture = !isYouTubeMode
+                                settings.mediaPlaybackRequiresUserGesture = false
                                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                                 settings.useWideViewPort = true
                                 settings.loadWithOverviewMode = true
                                 settings.builtInZoomControls = true
                                 settings.displayZoomControls = false
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                                settings.setSupportMultipleWindows(false)
+                                settings.javaScriptCanOpenWindowsAutomatically = !blockPopups
+                                applyUserAgent(this, desktopMode)
+
+                                runCatching {
+                                    val cm = CookieManager.getInstance()
+                                    cm.setAcceptCookie(true)
+                                    cm.setAcceptThirdPartyCookies(this, allowThirdPartyCookies)
+                                }
 
                                 webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(
@@ -502,7 +593,6 @@ fun NvocBrowserApp(
                                         view: WebView?,
                                         detail: RenderProcessGoneDetail?
                                     ): Boolean {
-                                        // Prevent Chromium renderer crash from terminating the NVOC host app
                                         safeDestroyWebView(view)
                                         webViewRef = null
                                         useSoftwareLayer = true
@@ -515,6 +605,30 @@ fun NvocBrowserApp(
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         loadProgress = newProgress
                                     }
+
+                                    override fun onPermissionRequest(request: PermissionRequest?) {
+                                        // Allow protected media (DRM) for Netflix / streaming video playback inside WebView
+                                        if (request == null) return
+                                        val drmResources = request.resources.filter {
+                                            it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                                        }.toTypedArray()
+                                        if (drmResources.isNotEmpty()) {
+                                            request.grant(drmResources)
+                                        } else {
+                                            request.deny()
+                                        }
+                                    }
+
+                                    override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                                        if (view == null) return
+                                        customFullscreenView = view
+                                        customViewCallback = callback
+                                    }
+
+                                    override fun onHideCustomView() {
+                                        customFullscreenView = null
+                                        customViewCallback = null
+                                    }
                                 }
 
                                 loadTargetInView(this, activeUrl)
@@ -522,6 +636,16 @@ fun NvocBrowserApp(
                             }
                         },
                         modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // Fullscreen video overlay (for YouTube / Netflix / Poki fullscreen)
+                customFullscreenView?.let { fsView ->
+                    AndroidView(
+                        factory = { fsView },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black)
                     )
                 }
 

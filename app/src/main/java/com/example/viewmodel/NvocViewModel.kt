@@ -240,7 +240,9 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
         targetUrl: String? = null,
         targetFilePath: String? = null,
         customTitle: String? = null,
-        installedAppId: String? = null
+        installedAppId: String? = null,
+        customIconUrl: String? = null,
+        forceDesktopUa: Boolean = false
     ) {
         val current = _uiState.value
         // Reuse existing single-instance system window unless opening a specific file/web app
@@ -252,6 +254,8 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                     state.copy(
                         startMenuOpen = false,
                         volumePopupOpen = false,
+                        quickPanelOpen = false,
+                        devMenuOpen = false,
                         activeWindowId = existing.id,
                         windows = state.windows.map {
                             if (it.id == existing.id) it.copy(isMinimized = false, zIndex = maxZ) else it
@@ -265,9 +269,12 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
         val maxZ = (current.windows.maxOfOrNull { it.zIndex } ?: 0) + 1
         val offset = ((windowCounter % 5) * 20).toFloat()
         val (w, h) = when (appType) {
-            BuiltInAppType.BROWSER, BuiltInAppType.YOUTUBE -> 680f to 350f
-            BuiltInAppType.FILES, BuiltInAppType.CODE_STUDIO -> 640f to 335f
-            BuiltInAppType.SETTINGS, BuiltInAppType.APP_INSTALLER, BuiltInAppType.FEATURE_HUB -> 660f to 345f
+            BuiltInAppType.BROWSER, BuiltInAppType.YOUTUBE,
+            BuiltInAppType.POKI_GAMES, BuiltInAppType.BGAMES,
+            BuiltInAppType.NETFLIX, BuiltInAppType.INSTAGRAM -> 700f to 360f
+            BuiltInAppType.APP_STORE -> 700f to 365f
+            BuiltInAppType.FILES, BuiltInAppType.CODE_STUDIO -> 640f to 340f
+            BuiltInAppType.SETTINGS, BuiltInAppType.APP_INSTALLER, BuiltInAppType.FEATURE_HUB -> 680f to 355f
             BuiltInAppType.TERMINAL -> 560f to 300f
             BuiltInAppType.MONITOR -> 520f to 300f
             BuiltInAppType.CALCULATOR -> 340f to 335f
@@ -277,7 +284,7 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             BuiltInAppType.CALENDAR -> 420f to 300f
             BuiltInAppType.ARCADE -> 520f to 290f
             BuiltInAppType.PACKAGE_INSPECTOR -> 580f to 350f
-            BuiltInAppType.WEB_APP, BuiltInAppType.CODE_APP -> 620f to 330f
+            BuiltInAppType.WEB_APP, BuiltInAppType.CODE_APP -> 680f to 350f
         }
         windowCounter += 1
         val win = DesktopWindow(
@@ -287,8 +294,10 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             installedAppId = installedAppId,
             targetUrl = targetUrl,
             targetFilePath = targetFilePath,
-            xDp = 44f + offset,
-            yDp = 16f + (offset * 0.5f),
+            customIconUrl = customIconUrl,
+            forceDesktopUa = forceDesktopUa || appType == BuiltInAppType.NETFLIX || appType == BuiltInAppType.POKI_GAMES || appType == BuiltInAppType.BGAMES,
+            xDp = 36f + offset,
+            yDp = 12f + (offset * 0.4f),
             widthDp = w,
             heightDp = h,
             isMaximized = false,
@@ -299,7 +308,9 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                 windows = state.windows + win,
                 activeWindowId = win.id,
                 startMenuOpen = false,
-                volumePopupOpen = false
+                volumePopupOpen = false,
+                quickPanelOpen = false,
+                devMenuOpen = false
             )
         }
     }
@@ -312,7 +323,8 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                     installedAppId = app.id,
                     targetUrl = if (app.isUrl) app.sourceOrUrl else null,
                     targetFilePath = if (!app.isUrl) app.sourceOrUrl else null,
-                    customTitle = app.name
+                    customTitle = app.name,
+                    customIconUrl = app.customIconUrl
                 )
             }
             InstalledAppKind.JAVA, InstalledAppKind.OTHER_CODE -> {
@@ -320,7 +332,8 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                     appType = BuiltInAppType.CODE_APP,
                     installedAppId = app.id,
                     targetFilePath = app.sourceOrUrl,
-                    customTitle = "${app.name} (${app.extension.uppercase()})"
+                    customTitle = "${app.name} (${app.extension.uppercase()})",
+                    customIconUrl = app.customIconUrl
                 )
             }
             InstalledAppKind.APK, InstalledAppKind.EXE -> {
@@ -328,9 +341,33 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                     appType = BuiltInAppType.PACKAGE_INSPECTOR,
                     installedAppId = app.id,
                     targetFilePath = app.sourceOrUrl,
-                    customTitle = "${app.name}.${app.extension}"
+                    customTitle = "${app.name}.${app.extension}",
+                    customIconUrl = app.customIconUrl
                 )
             }
+        }
+    }
+
+    fun snapWindowHalf(id: String, left: Boolean, maxW: Float, maxH: Float) {
+        val halfW = (maxW / 2f).coerceAtLeast(260f)
+        _uiState.update { state ->
+            val maxZ = (state.windows.maxOfOrNull { it.zIndex } ?: 0) + 1
+            state.copy(
+                activeWindowId = id,
+                windows = state.windows.map { w ->
+                    if (w.id == id) {
+                        w.copy(
+                            isMaximized = false,
+                            isMinimized = false,
+                            xDp = if (left) 0f else halfW,
+                            yDp = 0f,
+                            widthDp = halfW,
+                            heightDp = maxH.coerceAtLeast(200f),
+                            zIndex = maxZ
+                        )
+                    } else w
+                }
+            )
         }
     }
 
@@ -409,18 +446,69 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleStartMenu() {
         _uiState.update {
-            it.copy(startMenuOpen = !it.startMenuOpen, volumePopupOpen = false, commandPaletteOpen = false, startMenuQuery = "")
+            it.copy(
+                startMenuOpen = !it.startMenuOpen,
+                volumePopupOpen = false,
+                quickPanelOpen = false,
+                devMenuOpen = false,
+                commandPaletteOpen = false,
+                startMenuQuery = ""
+            )
         }
     }
 
     fun toggleCommandPalette() {
         _uiState.update {
-            it.copy(commandPaletteOpen = !it.commandPaletteOpen, startMenuOpen = false, volumePopupOpen = false)
+            it.copy(
+                commandPaletteOpen = !it.commandPaletteOpen,
+                startMenuOpen = false,
+                volumePopupOpen = false,
+                quickPanelOpen = false,
+                devMenuOpen = false
+            )
         }
     }
 
+    fun toggleQuickPanel() {
+        _uiState.update {
+            it.copy(
+                quickPanelOpen = !it.quickPanelOpen,
+                startMenuOpen = false,
+                volumePopupOpen = false,
+                devMenuOpen = false,
+                commandPaletteOpen = false
+            )
+        }
+    }
+
+    fun toggleDevMenu(tab: Int? = null) {
+        _uiState.update {
+            val open = if (tab != null) true else !it.devMenuOpen
+            it.copy(
+                devMenuOpen = open,
+                devMenuTab = tab ?: it.devMenuTab,
+                startMenuOpen = false,
+                volumePopupOpen = false,
+                quickPanelOpen = false,
+                commandPaletteOpen = false
+            )
+        }
+    }
+
+    fun setDevMenuTab(tab: Int) {
+        _uiState.update { it.copy(devMenuTab = tab) }
+    }
+
     fun closeOverlays() {
-        _uiState.update { it.copy(startMenuOpen = false, volumePopupOpen = false, commandPaletteOpen = false) }
+        _uiState.update {
+            it.copy(
+                startMenuOpen = false,
+                volumePopupOpen = false,
+                quickPanelOpen = false,
+                devMenuOpen = false,
+                commandPaletteOpen = false
+            )
+        }
     }
 
     fun setStartMenuQuery(q: String) {
@@ -428,7 +516,15 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleVolumePopup() {
-        _uiState.update { it.copy(volumePopupOpen = !it.volumePopupOpen, startMenuOpen = false, commandPaletteOpen = false) }
+        _uiState.update {
+            it.copy(
+                volumePopupOpen = !it.volumePopupOpen,
+                startMenuOpen = false,
+                quickPanelOpen = false,
+                devMenuOpen = false,
+                commandPaletteOpen = false
+            )
+        }
     }
 
     fun tileWindows(maxW: Float, maxH: Float) {
@@ -522,12 +618,12 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setCursorPosition(x: Float, y: Float, boundsW: Float, boundsH: Float) {
-        _uiState.update { state ->
-            state.copy(
-                cursorXPx = x.coerceIn(0f, boundsW.coerceAtLeast(10f)),
-                cursorYPx = y.coerceIn(0f, boundsH.coerceAtLeast(10f))
-            )
-        }
+        val current = _uiState.value
+        val nx = x.coerceIn(0f, boundsW.coerceAtLeast(10f))
+        val ny = y.coerceIn(0f, boundsH.coerceAtLeast(10f))
+        // Throttle tiny sub-2px jitter so WebView & animations never lag from redundant recompositions
+        if (kotlin.math.abs(current.cursorXPx - nx) < 2f && kotlin.math.abs(current.cursorYPx - ny) < 2f) return
+        _uiState.update { state -> state.copy(cursorXPx = nx, cursorYPx = ny) }
     }
 
     fun pulseCursorClick() {
@@ -555,6 +651,30 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
     }
     fun setCursorStyle(style: CursorStyle) = updateSettings { it.copy(cursorStyle = style) }
     fun setSelectedCursor(id: String) = updateSettings { it.copy(selectedCursorId = id, cursorEnabled = true) }
+
+    fun resetDisplaySettings() {
+        updateSettings {
+            it.copy(
+                customScaleEnabled = false,
+                smallestWidthDp = 720,
+                fontScaleOverride = 1.0f,
+                resolutionPreset = com.example.model.ResolutionPreset.FHD_1080
+            )
+        }
+        showToast("Display & DPI reset to default")
+    }
+
+    fun resetAllSettings() {
+        val fresh = DesktopSettings()
+        storage.saveSettings(fresh)
+        _uiState.update { it.copy(settings = fresh) }
+        showToast("PC settings restored to default")
+    }
+
+    fun clearBrowserCache() {
+        _uiState.update { it.copy(browserCacheVersion = it.browserCacheVersion + 1) }
+        showToast("Browser cache & web lag cleared")
+    }
 
     // ---------- App Installer (Strict Format Enforcement) ----------
     fun installAppFromUri(uri: Uri) {
@@ -609,7 +729,13 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun installWebsiteApp(name: String, rawUrl: String) {
+    fun installWebsiteApp(
+        name: String,
+        rawUrl: String,
+        customIconUrl: String? = null,
+        accentColorHex: Long? = null,
+        launchNow: Boolean = false
+    ) {
         val cleanName = name.trim().ifBlank { "Web App" }
         val trimmedUrl = rawUrl.trim()
         val ext = NvocPackagePolicy.extractExtension(trimmedUrl.substringBefore('?'))
@@ -640,11 +766,15 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             extension = "web",
             sourceOrUrl = normalized,
             isUrl = true,
-            accentColorHex = accentColors.random(),
-            installedAt = System.currentTimeMillis()
+            accentColorHex = accentColorHex ?: accentColors.random(),
+            installedAt = System.currentTimeMillis(),
+            customIconUrl = customIconUrl?.trim()?.takeIf { it.isNotBlank() }
         )
         addInstalledApp(app)
-        showToast("✓ Installed website '${app.name}'")
+        showToast("✓ Installed '${app.name}'")
+        if (launchNow) {
+            launchInstalledApp(app)
+        }
     }
 
     fun installSourceCodeApp(name: String, extension: String, sourceCode: String) {

@@ -54,6 +54,114 @@ fun NvocAppLogo(
                 drawPath(tri, color = Color.White)
             }
 
+            BuiltInAppType.POKI_GAMES -> {
+                // Playful teal-cyan Poki emblem with game smile & eyes
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFF00E5FF), Color(0xFF00838F))),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.28f, w * 0.28f)
+                )
+                drawCircle(Color.White, radius = w * 0.09f, center = Offset(w * 0.34f, h * 0.40f))
+                drawCircle(Color.White, radius = w * 0.09f, center = Offset(w * 0.66f, h * 0.40f))
+                drawCircle(Color(0xFF082F49), radius = w * 0.045f, center = Offset(w * 0.35f, h * 0.40f))
+                drawCircle(Color(0xFF082F49), radius = w * 0.045f, center = Offset(w * 0.65f, h * 0.40f))
+                drawArc(
+                    color = Color.White,
+                    startAngle = 15f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.24f, h * 0.36f),
+                    size = Size(w * 0.52f, h * 0.40f),
+                    style = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
+                )
+            }
+
+            BuiltInAppType.BGAMES -> {
+                // Vibrant orange-gold arcade star badge
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFFFFB703), Color(0xFFFF5400))),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
+                )
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(w * 0.24f, h * 0.22f),
+                    size = Size(w * 0.16f, h * 0.56f),
+                    cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+                )
+                drawCircle(Color.White, radius = w * 0.17f, center = Offset(w * 0.56f, h * 0.38f))
+                drawCircle(Color.White, radius = w * 0.19f, center = Offset(w * 0.58f, h * 0.62f))
+                drawCircle(Color(0xFFFF6D00), radius = w * 0.08f, center = Offset(w * 0.56f, h * 0.38f))
+                drawCircle(Color(0xFFFF6D00), radius = w * 0.09f, center = Offset(w * 0.58f, h * 0.62f))
+            }
+
+            BuiltInAppType.NETFLIX -> {
+                // Iconic dark badge with crimson N ribbon
+                drawRoundRect(
+                    color = Color(0xFF0A0A0A),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.22f, w * 0.22f)
+                )
+                drawRect(Color(0xFFB20710), topLeft = Offset(w * 0.24f, h * 0.18f), size = Size(w * 0.16f, h * 0.64f))
+                drawRect(Color(0xFFB20710), topLeft = Offset(w * 0.60f, h * 0.18f), size = Size(w * 0.16f, h * 0.64f))
+                val ribbon = Path().apply {
+                    moveTo(w * 0.24f, h * 0.18f)
+                    lineTo(w * 0.40f, h * 0.18f)
+                    lineTo(w * 0.76f, h * 0.82f)
+                    lineTo(w * 0.60f, h * 0.82f)
+                    close()
+                }
+                drawPath(ribbon, color = Color(0xFFE50914))
+            }
+
+            BuiltInAppType.INSTAGRAM -> {
+                // Classic sunset Instagram rounded camera badge
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        listOf(Color(0xFFFEDA75), Color(0xFFFA7E1E), Color(0xFFD62976), Color(0xFF962FBF), Color(0xFF4F5BD5))
+                    ),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.26f, w * 0.26f)
+                )
+                drawRoundRect(
+                    color = Color.White,
+                    topLeft = Offset(w * 0.21f, h * 0.21f),
+                    size = Size(w * 0.58f, h * 0.58f),
+                    cornerRadius = CornerRadius(w * 0.16f, w * 0.16f),
+                    style = Stroke(width = w * 0.07f)
+                )
+                drawCircle(Color.White, radius = w * 0.15f, center = Offset(cx, cy), style = Stroke(width = w * 0.07f))
+                drawCircle(Color.White, radius = w * 0.05f, center = Offset(w * 0.66f, h * 0.34f))
+            }
+
+            BuiltInAppType.APP_STORE -> {
+                // Windows 11 glass store bag with 4-tile accent grid
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFF2563EB), Color(0xFF0EA5E9))),
+                    topLeft = Offset(w * 0.10f, h * 0.24f),
+                    size = Size(w * 0.80f, h * 0.66f),
+                    cornerRadius = CornerRadius(w * 0.14f, w * 0.14f)
+                )
+                drawArc(
+                    color = Color(0xFFE0F2FE),
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.30f, h * 0.08f),
+                    size = Size(w * 0.40f, h * 0.32f),
+                    style = Stroke(width = w * 0.08f, cap = StrokeCap.Round)
+                )
+                val q = w * 0.15f
+                drawRect(Color(0xFFF25022), Offset(w * 0.33f, h * 0.40f), Size(q, q))
+                drawRect(Color(0xFF7FBA00), Offset(w * 0.52f, h * 0.40f), Size(q, q))
+                drawRect(Color(0xFF00A4EF), Offset(w * 0.33f, h * 0.59f), Size(q, q))
+                drawRect(Color(0xFFFFB900), Offset(w * 0.52f, h * 0.59f), Size(q, q))
+            }
+
             BuiltInAppType.BROWSER -> {
                 // Chrome/Edge-style multi-color cosmic globe logo
                 drawCircle(

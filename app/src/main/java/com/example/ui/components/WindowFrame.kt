@@ -54,11 +54,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.BuiltInAppType
 import com.example.model.DesktopWindow
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.ViewSidebar
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
 import kotlin.math.roundToInt
 
 fun appIconFor(type: BuiltInAppType): ImageVector = when (type) {
     BuiltInAppType.BROWSER -> Icons.Rounded.Language
     BuiltInAppType.YOUTUBE -> Icons.Rounded.PlayCircle
+    BuiltInAppType.POKI_GAMES -> Icons.Rounded.SportsEsports
+    BuiltInAppType.BGAMES -> Icons.Rounded.SportsEsports
+    BuiltInAppType.NETFLIX -> Icons.Rounded.Movie
+    BuiltInAppType.INSTAGRAM -> Icons.Rounded.PhotoCamera
+    BuiltInAppType.APP_STORE -> Icons.Rounded.Storefront
     BuiltInAppType.FILES -> Icons.Rounded.Folder
     BuiltInAppType.CODE_STUDIO -> Icons.Rounded.Code
     BuiltInAppType.APP_INSTALLER -> Icons.Rounded.InstallDesktop
@@ -83,12 +95,15 @@ fun DesktopWindowFrame(
     isActive: Boolean,
     isDarkMode: Boolean,
     windowOpacity: Float,
+    cornerRadiusDp: Int = 14,
     desktopWidthDp: Float,
     desktopHeightDp: Float,
     onFocus: () -> Unit,
     onClose: () -> Unit,
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,
+    onSnapLeft: () -> Unit = {},
+    onSnapRight: () -> Unit = {},
     onMoveDelta: (dxDp: Float, dyDp: Float) -> Unit,
     onResizeDelta: (dwDp: Float, dhDp: Float) -> Unit,
     content: @Composable () -> Unit
@@ -106,14 +121,14 @@ fun DesktopWindowFrame(
     val borderCol = if (isActive) {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
     } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
     }
 
     Surface(
-        shape = if (window.isMaximized) RoundedCornerShape(0.dp) else RoundedCornerShape(14.dp),
+        shape = if (window.isMaximized) RoundedCornerShape(0.dp) else RoundedCornerShape(cornerRadiusDp.dp),
         color = surfaceBase.copy(alpha = windowOpacity),
         border = BorderStroke(if (isActive) 1.5.dp else 1.dp, borderCol),
-        shadowElevation = if (isActive) 18.dp else 6.dp,
+        shadowElevation = if (isActive) 20.dp else 8.dp,
         modifier = Modifier
             .offset { IntOffset(xPx, yPx) }
             .width(wDp.dp)
@@ -128,12 +143,12 @@ fun DesktopWindowFrame(
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Draggable Window Title Bar
+                // Draggable Windows 11-inspired Acrylic Title Bar
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
-                        .background(barBase.copy(alpha = if (isActive) 0.98f else 0.86f))
+                        .height(38.dp)
+                        .background(barBase.copy(alpha = if (isActive) 0.96f else 0.84f))
                         .pointerInput(window.id, window.isMaximized) {
                             detectDragGestures(
                                 onDragStart = { onFocus() },
@@ -155,9 +170,23 @@ fun DesktopWindowFrame(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .weight(1f)
-                            .clickable { onFocus() }
+                            .pointerInput(window.id) {
+                                detectTapGestures(
+                                    onTap = { onFocus() },
+                                    onDoubleTap = { onToggleMaximize() }
+                                )
+                            }
                     ) {
-                        NvocAppLogo(type = window.appType, size = 22.dp)
+                        if (!window.customIconUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = window.customIconUrl,
+                                contentDescription = window.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(20.dp).clip(RoundedCornerShape(5.dp))
+                            )
+                        } else {
+                            NvocAppLogo(type = window.appType, size = 20.dp)
+                        }
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = window.title,
@@ -170,6 +199,22 @@ fun DesktopWindowFrame(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onSnapLeft) {
+                            Icon(
+                                imageVector = Icons.Rounded.ViewSidebar,
+                                contentDescription = "Snap Left",
+                                tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                        IconButton(onClick = onSnapRight) {
+                            Icon(
+                                imageVector = Icons.Rounded.Apps,
+                                contentDescription = "Snap Right",
+                                tint = MaterialTheme.colorScheme.secondary.copy(alpha = 0.85f),
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                         IconButton(
                             onClick = onMinimize,
                             modifier = Modifier.testTag("window_minimize_${window.id}")

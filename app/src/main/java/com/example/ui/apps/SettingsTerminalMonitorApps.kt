@@ -74,12 +74,15 @@ import androidx.compose.ui.unit.sp
 import com.example.data.CursorCatalog
 import com.example.data.CursorCategory
 import com.example.data.NvocStorage
+import com.example.data.PcAppCatalog
 import com.example.data.WallpaperCatalog
 import com.example.data.WallpaperCategory
 import com.example.model.AccentPreset
 import com.example.model.BootFileStatus
 import com.example.model.DesktopSettings
 import com.example.model.NvocUiState
+import com.example.model.ResolutionPreset
+import com.example.model.TaskbarStyle
 import com.example.model.TerminalLine
 import com.example.ui.components.CursorPreviewBadge
 import com.example.ui.components.WallpaperThumbnail
@@ -87,6 +90,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.VerifiedGreen
 import java.io.File
 import java.util.Date
+import kotlin.math.roundToInt
 
 @Composable
 fun NvocSettingsApp(
@@ -96,9 +100,12 @@ fun NvocSettingsApp(
     onSetSelectedWallpaper: (String) -> Unit,
     onSetCustomWallpaper: (String) -> Unit,
     onSetSelectedCursor: (String) -> Unit,
-    onOpenSetup: () -> Unit
+    onOpenSetup: () -> Unit,
+    onResetDisplay: () -> Unit = {},
+    onResetAll: () -> Unit = {},
+    onClearCache: () -> Unit = {}
 ) {
-    var activeTab by remember { mutableIntStateOf(0) } // 0 = Wallpapers (123+), 1 = Cursors (126+), 2 = Themes & System
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = Display & DPI, 1 = Wallpapers, 2 = Cursors, 3 = PC & Browser, 4 = System
     var wpCat by remember { mutableStateOf(WallpaperCategory.ALL) }
     var wpQuery by remember { mutableStateOf("") }
     var curCat by remember { mutableStateOf(CursorCategory.ALL) }
@@ -128,34 +135,129 @@ fun NvocSettingsApp(
 
     Column(modifier = Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Top Category Tabs
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            listOf(
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val labels = listOf(
+                "Display & DPI",
                 "Wallpapers (${WallpaperCatalog.count}+)",
                 "Cursors (${CursorCatalog.count}+)",
+                "PC & Browser",
                 "Themes & System"
-            ).forEachIndexed { idx, label ->
+            )
+            items(labels.indices.toList()) { idx ->
                 FilterChip(
                     selected = activeTab == idx,
                     onClick = { activeTab = idx },
-                    label = { Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+                    label = { Text(labels[idx], fontSize = 10.sp, fontWeight = FontWeight.SemiBold) }
                 )
             }
-            Spacer(Modifier.weight(1f))
-            if (activeTab == 0) {
-                OutlinedButton(
-                    onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    modifier = Modifier.height(34.dp).testTag("settings_pick_wallpaper_button")
-                ) {
-                    Icon(Icons.Rounded.Image, null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Custom Photo", fontSize = 10.sp)
+            if (activeTab == 1) {
+                item {
+                    OutlinedButton(
+                        onClick = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        modifier = Modifier.height(34.dp).testTag("settings_pick_wallpaper_button")
+                    ) {
+                        Icon(Icons.Rounded.Image, null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Custom Photo", fontSize = 10.sp)
+                    }
                 }
             }
         }
 
         when (activeTab) {
-            // ---------- 123+ WALLPAPERS TAB ----------
+            // ---------- 0: DISPLAY, RESOLUTION & DPI (SMALLEST WIDTH) ----------
             0 -> {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(0.45f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(10.dp).fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
+                                    Text("Custom Resolution & Smallest Width (DPI)", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                    Text(
+                                        "${state.settings.resolutionPreset.label} • ${state.settings.smallestWidthDp} sw-dp • Font %.2fx".format(state.settings.fontScaleOverride),
+                                        fontFamily = JetBrainsMonoFontFamily,
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Switch(
+                                        checked = state.settings.customScaleEnabled,
+                                        onCheckedChange = { v -> onUpdateSettings { it.copy(customScaleEnabled = v) } }
+                                    )
+                                    OutlinedButton(onClick = onResetDisplay) {
+                                        Text("Reset DPI", fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Text("Resolution Profile", fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                        Spacer(Modifier.height(4.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(ResolutionPreset.entries) { preset ->
+                                FilterChip(
+                                    selected = state.settings.resolutionPreset == preset,
+                                    onClick = {
+                                        onUpdateSettings {
+                                            it.copy(
+                                                resolutionPreset = preset,
+                                                smallestWidthDp = preset.recommendedSwDp,
+                                                customScaleEnabled = true
+                                            )
+                                        }
+                                    },
+                                    label = { Text(preset.label, fontSize = 10.sp) }
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Smallest Width (DPI Scale)", fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text("${state.settings.smallestWidthDp} dp", fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Slider(
+                            value = state.settings.smallestWidthDp.toFloat(),
+                            onValueChange = { v -> onUpdateSettings { it.copy(smallestWidthDp = v.roundToInt(), customScaleEnabled = true) } },
+                            valueRange = 420f..1100f
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(listOf(480, 600, 720, 800, 880, 960, 1080)) { sw ->
+                                FilterChip(
+                                    selected = state.settings.smallestWidthDp == sw,
+                                    onClick = { onUpdateSettings { it.copy(smallestWidthDp = sw, customScaleEnabled = true) } },
+                                    label = { Text("${sw}dp", fontSize = 9.sp) }
+                                )
+                            }
+                        }
+                    }
+                    item {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Font Scale Override", fontSize = 11.sp)
+                            Text("%.2fx".format(state.settings.fontScaleOverride), fontFamily = JetBrainsMonoFontFamily, fontSize = 11.sp)
+                        }
+                        Slider(
+                            value = state.settings.fontScaleOverride,
+                            onValueChange = { v -> onUpdateSettings { it.copy(fontScaleOverride = v, customScaleEnabled = true) } },
+                            valueRange = 0.80f..1.25f
+                        )
+                    }
+                }
+            }
+
+            // ---------- 1: 123+ WALLPAPERS TAB ----------
+            1 -> {
                 OutlinedTextField(
                     value = wpQuery,
                     onValueChange = { wpQuery = it },
@@ -213,8 +315,8 @@ fun NvocSettingsApp(
                 }
             }
 
-            // ---------- 126+ CURSORS TAB ----------
-            1 -> {
+            // ---------- 2: 126+ CURSORS TAB ----------
+            2 -> {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = curQuery,
@@ -271,8 +373,51 @@ fun NvocSettingsApp(
                 }
             }
 
-            // ---------- THEMES & SYSTEM TAB ----------
-            2 -> {
+            // ---------- 3: PC & BROWSER PERFORMANCE TAB ----------
+            3 -> {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                    item {
+                        Text("Windows 11 Shell & Desktop", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            TaskbarStyle.entries.forEach { st ->
+                                FilterChip(
+                                    selected = state.settings.taskbarStyle == st,
+                                    onClick = { onUpdateSettings { it.copy(taskbarStyle = st) } },
+                                    label = { Text(st.label, fontSize = 10.sp) }
+                                )
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            SettingsSwitch("Floating Taskbar", state.settings.floatingTaskbar) { v -> onUpdateSettings { it.copy(floatingTaskbar = v) } }
+                            SettingsSwitch("Floating Dev Button", state.settings.showDevMenuButton) { v -> onUpdateSettings { it.copy(showDevMenuButton = v) } }
+                        }
+                        Text("Window Corner Radius: ${state.settings.windowCornerRadiusDp}dp • Desktop Icon Size: ${state.settings.desktopIconSizeDp}dp", fontSize = 10.sp, fontFamily = JetBrainsMonoFontFamily)
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Slider(value = state.settings.windowCornerRadiusDp.toFloat(), onValueChange = { v -> onUpdateSettings { it.copy(windowCornerRadiusDp = v.roundToInt()) } }, valueRange = 4f..24f, modifier = Modifier.weight(1f))
+                            Slider(value = state.settings.desktopIconSizeDp.toFloat(), onValueChange = { v -> onUpdateSettings { it.copy(desktopIconSizeDp = v.roundToInt()) } }, valueRange = 36f..54f, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    item {
+                        Text("Browser Speed & Anti-Lag Engine", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            SettingsSwitch("GPU Hardware Accel", state.settings.browserGpuAcceleration) { v -> onUpdateSettings { it.copy(browserGpuAcceleration = v) } }
+                            SettingsSwitch("Desktop Mode UA", state.settings.browserDesktopMode) { v -> onUpdateSettings { it.copy(browserDesktopMode = v) } }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            SettingsSwitch("Popup Shield", state.settings.browserBlockPopups) { v -> onUpdateSettings { it.copy(browserBlockPopups = v) } }
+                            SettingsSwitch("3rd-Party Cookies", state.settings.browserThirdPartyCookies) { v -> onUpdateSettings { it.copy(browserThirdPartyCookies = v) } }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onClearCache) { Text("Clear Browser Cache", fontSize = 10.sp) }
+                            OutlinedButton(onClick = onResetAll) { Text("Restore Defaults", fontSize = 10.sp) }
+                        }
+                    }
+                }
+            }
+
+            // ---------- 4: THEMES & SYSTEM TAB ----------
+            4 -> {
                 val verifiedCount = state.bootFiles.count { it.status == BootFileStatus.VERIFIED }
                 val driverCount = state.drivers.count { it.isInstalled }
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
@@ -329,8 +474,8 @@ fun NvocSettingsApp(
                                     Column {
                                         Text("NVOC • NV.iso Verified Boot", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                         Text(
-                                            "Files: $verifiedCount/${state.bootFiles.size} • Drivers: $driverCount/${state.drivers.size} • ${CursorCatalog.count} Cursors • ${WallpaperCatalog.count} Wallpapers",
-                                            fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            "Files: $verifiedCount/${state.bootFiles.size} • Drivers: $driverCount/${state.drivers.size} • ${PcAppCatalog.count}+ PC Apps • ${CursorCatalog.count} Cursors",
+                                            fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -341,6 +486,15 @@ fun NvocSettingsApp(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 10.sp)
+        Spacer(Modifier.width(6.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
 

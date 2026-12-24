@@ -89,14 +89,37 @@ enum class CursorStyle(val id: String, val label: String) {
     DOT("dot", "Orb Dot")
 }
 
+enum class ResolutionPreset(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val widthPx: Int,
+    val heightPx: Int,
+    val recommendedSwDp: Int
+) {
+    HD_720("hd_720", "HD 720p (1280×720)", "720p", 1280, 720, 600),
+    FHD_1080("fhd_1080", "Full HD 1080p (1920×1080)", "1080p", 1920, 1080, 760),
+    QHD_1440("qhd_1440", "2K QHD (2560×1440)", "2K", 2560, 1440, 880),
+    UHD_4K("uhd_4k", "4K Crisp (3840×2160)", "4K", 3840, 2160, 980)
+}
+
+enum class TaskbarStyle(val id: String, val label: String) {
+    WIN11_CENTERED("win11", "Win11 Center"),
+    CLASSIC_LEFT("classic", "Classic Left")
+}
+
 data class DesktopSettings(
     val isDarkMode: Boolean = true,
     val accentPreset: AccentPreset = AccentPreset.SOLAR_GOLD,
     val wallpaperId: WallpaperId = WallpaperId.IMG_BLACK_HOLE,
     val selectedWallpaperId: String = "img_blackhole",
     val customWallpaperUri: String? = null,
-    val windowOpacity: Float = 0.92f,
+    val windowOpacity: Float = 0.94f,
+    val windowCornerRadiusDp: Int = 14,
+    val desktopIconSizeDp: Int = 44,
     val taskbarCompact: Boolean = false,
+    val taskbarStyle: TaskbarStyle = TaskbarStyle.WIN11_CENTERED,
+    val floatingTaskbar: Boolean = true,
     val showDesktopClock: Boolean = true,
     val use24HourClock: Boolean = false,
     val cursorEnabled: Boolean = true,
@@ -105,7 +128,17 @@ data class DesktopSettings(
     val cursorScale: Float = 1.0f,
     val showTrackpadDock: Boolean = false,
     val iconLabelShadow: Boolean = true,
-    val volumeLevel: Float = 0.72f
+    val volumeLevel: Float = 0.72f,
+    val brightnessLevel: Float = 0.92f,
+    val showDevMenuButton: Boolean = true,
+    val resolutionPreset: ResolutionPreset = ResolutionPreset.FHD_1080,
+    val smallestWidthDp: Int = 720,
+    val customScaleEnabled: Boolean = false,
+    val fontScaleOverride: Float = 1.0f,
+    val browserGpuAcceleration: Boolean = true,
+    val browserDesktopMode: Boolean = false,
+    val browserBlockPopups: Boolean = true,
+    val browserThirdPartyCookies: Boolean = true
 )
 
 enum class BuiltInAppType(
@@ -115,6 +148,11 @@ enum class BuiltInAppType(
 ) {
     BROWSER("NV Browser", "Browser"),
     YOUTUBE("YouTube", "YouTube"),
+    POKI_GAMES("Poki Games", "Poki"),
+    BGAMES("Bgames.com", "Bgames"),
+    NETFLIX("Netflix", "Netflix"),
+    INSTAGRAM("Instagram", "Instagram"),
+    APP_STORE("220+ PC Apps", "PC Apps"),
     FILES("NV Files", "Files"),
     CODE_STUDIO("NV Studio", "Studio"),
     APP_INSTALLER("App Installer", "Installer"),
@@ -151,7 +189,8 @@ data class InstalledApp(
     val sourceOrUrl: String,
     val isUrl: Boolean,
     val accentColorHex: Long,
-    val installedAt: Long
+    val installedAt: Long,
+    val customIconUrl: String? = null
 )
 
 data class DesktopWindow(
@@ -161,6 +200,8 @@ data class DesktopWindow(
     val installedAppId: String? = null,
     val targetUrl: String? = null,
     val targetFilePath: String? = null,
+    val customIconUrl: String? = null,
+    val forceDesktopUa: Boolean = false,
     val xDp: Float = 60f,
     val yDp: Float = 24f,
     val widthDp: Float = 640f,
@@ -203,6 +244,9 @@ data class NvocUiState(
     val installedApps: List<InstalledApp> = emptyList(),
     val startMenuOpen: Boolean = false,
     val volumePopupOpen: Boolean = false,
+    val quickPanelOpen: Boolean = false,
+    val devMenuOpen: Boolean = false,
+    val devMenuTab: Int = 0,
     val commandPaletteOpen: Boolean = false,
     val startMenuQuery: String = "",
     val cursorXPx: Float = 420f,
@@ -216,5 +260,6 @@ data class NvocUiState(
     val cpuHistory: List<Float> = listOf(0.18f, 0.22f, 0.19f, 0.26f, 0.24f, 0.21f, 0.29f, 0.25f),
     val uptimeSeconds: Long = 0L,
     val wifiConnected: Boolean = true,
-    val batteryPercent: Int = 100
+    val batteryPercent: Int = 100,
+    val browserCacheVersion: Int = 0
 )

@@ -11,6 +11,8 @@ import com.example.model.DesktopSettings
 import com.example.model.DriverPack
 import com.example.model.InstalledApp
 import com.example.model.InstalledAppKind
+import com.example.model.ResolutionPreset
+import com.example.model.TaskbarStyle
 import com.example.model.VirtualFileEntry
 import com.example.model.WallpaperId
 import org.json.JSONArray
@@ -372,7 +374,11 @@ class NvocStorage(private val context: Context) {
             .put("selectedWallpaperId", s.selectedWallpaperId)
             .put("customWallpaperUri", s.customWallpaperUri ?: "")
             .put("windowOpacity", s.windowOpacity.toDouble())
+            .put("windowCornerRadiusDp", s.windowCornerRadiusDp)
+            .put("desktopIconSizeDp", s.desktopIconSizeDp)
             .put("taskbarCompact", s.taskbarCompact)
+            .put("taskbarStyle", s.taskbarStyle.id)
+            .put("floatingTaskbar", s.floatingTaskbar)
             .put("showDesktopClock", s.showDesktopClock)
             .put("use24HourClock", s.use24HourClock)
             .put("cursorEnabled", s.cursorEnabled)
@@ -382,6 +388,16 @@ class NvocStorage(private val context: Context) {
             .put("showTrackpadDock", s.showTrackpadDock)
             .put("iconLabelShadow", s.iconLabelShadow)
             .put("volumeLevel", s.volumeLevel.toDouble())
+            .put("brightnessLevel", s.brightnessLevel.toDouble())
+            .put("showDevMenuButton", s.showDevMenuButton)
+            .put("resolutionPreset", s.resolutionPreset.id)
+            .put("smallestWidthDp", s.smallestWidthDp)
+            .put("customScaleEnabled", s.customScaleEnabled)
+            .put("fontScaleOverride", s.fontScaleOverride.toDouble())
+            .put("browserGpuAcceleration", s.browserGpuAcceleration)
+            .put("browserDesktopMode", s.browserDesktopMode)
+            .put("browserBlockPopups", s.browserBlockPopups)
+            .put("browserThirdPartyCookies", s.browserThirdPartyCookies)
         prefs.edit().putString("desktop_settings", json.toString()).apply()
     }
 
@@ -397,8 +413,13 @@ class NvocStorage(private val context: Context) {
                     ?: WallpaperId.IMG_BLACK_HOLE,
                 selectedWallpaperId = o.optString("selectedWallpaperId", "img_blackhole").ifBlank { "img_blackhole" },
                 customWallpaperUri = o.optString("customWallpaperUri").takeIf { it.isNotBlank() },
-                windowOpacity = o.optDouble("windowOpacity", 0.92).toFloat().coerceIn(0.65f, 1f),
+                windowOpacity = o.optDouble("windowOpacity", 0.94).toFloat().coerceIn(0.65f, 1f),
+                windowCornerRadiusDp = o.optInt("windowCornerRadiusDp", 14).coerceIn(4, 24),
+                desktopIconSizeDp = o.optInt("desktopIconSizeDp", 44).coerceIn(34, 58),
                 taskbarCompact = o.optBoolean("taskbarCompact", false),
+                taskbarStyle = TaskbarStyle.entries.find { it.id == o.optString("taskbarStyle") }
+                    ?: TaskbarStyle.WIN11_CENTERED,
+                floatingTaskbar = o.optBoolean("floatingTaskbar", true),
                 showDesktopClock = o.optBoolean("showDesktopClock", true),
                 use24HourClock = o.optBoolean("use24HourClock", false),
                 cursorEnabled = o.optBoolean("cursorEnabled", true),
@@ -408,7 +429,18 @@ class NvocStorage(private val context: Context) {
                 cursorScale = o.optDouble("cursorScale", 1.0).toFloat().coerceIn(0.75f, 1.5f),
                 showTrackpadDock = o.optBoolean("showTrackpadDock", false),
                 iconLabelShadow = o.optBoolean("iconLabelShadow", true),
-                volumeLevel = o.optDouble("volumeLevel", 0.72).toFloat().coerceIn(0f, 1f)
+                volumeLevel = o.optDouble("volumeLevel", 0.72).toFloat().coerceIn(0f, 1f),
+                brightnessLevel = o.optDouble("brightnessLevel", 0.92).toFloat().coerceIn(0.35f, 1f),
+                showDevMenuButton = o.optBoolean("showDevMenuButton", true),
+                resolutionPreset = ResolutionPreset.entries.find { it.id == o.optString("resolutionPreset") }
+                    ?: ResolutionPreset.FHD_1080,
+                smallestWidthDp = o.optInt("smallestWidthDp", 720).coerceIn(360, 1200),
+                customScaleEnabled = o.optBoolean("customScaleEnabled", false),
+                fontScaleOverride = o.optDouble("fontScaleOverride", 1.0).toFloat().coerceIn(0.75f, 1.35f),
+                browserGpuAcceleration = o.optBoolean("browserGpuAcceleration", true),
+                browserDesktopMode = o.optBoolean("browserDesktopMode", false),
+                browserBlockPopups = o.optBoolean("browserBlockPopups", true),
+                browserThirdPartyCookies = o.optBoolean("browserThirdPartyCookies", true)
             )
         }.getOrDefault(DesktopSettings())
     }
@@ -448,7 +480,8 @@ class NvocStorage(private val context: Context) {
                             sourceOrUrl = o.optString("sourceOrUrl", ""),
                             isUrl = o.optBoolean("isUrl", false),
                             accentColorHex = o.optLong("accentColorHex", 0xFF22D3EE),
-                            installedAt = o.optLong("installedAt", System.currentTimeMillis())
+                            installedAt = o.optLong("installedAt", System.currentTimeMillis()),
+                            customIconUrl = o.optString("customIconUrl").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -469,6 +502,7 @@ class NvocStorage(private val context: Context) {
                     .put("isUrl", app.isUrl)
                     .put("accentColorHex", app.accentColorHex)
                     .put("installedAt", app.installedAt)
+                    .put("customIconUrl", app.customIconUrl ?: "")
             )
         }
         prefs.edit().putString("installed_apps", arr.toString()).apply()

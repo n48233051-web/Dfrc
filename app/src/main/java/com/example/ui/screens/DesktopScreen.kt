@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,15 +43,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.example.data.CursorCatalog
 import com.example.data.FeatureCatalog
+import com.example.data.PcAppCatalog
 import com.example.data.WallpaperCatalog
 import com.example.model.BuiltInAppType
 import com.example.model.InstalledAppKind
@@ -67,17 +73,21 @@ import com.example.ui.apps.NvocFilesApp
 import com.example.ui.apps.NvocNotesApp
 import com.example.ui.apps.NvocPackageInspectorApp
 import com.example.ui.apps.NvocPaintApp
+import com.example.ui.apps.NvocPcAppStoreApp
 import com.example.ui.apps.NvocSettingsApp
 import com.example.ui.apps.NvocSystemMonitorApp
 import com.example.ui.apps.NvocTerminalApp
 import com.example.ui.apps.QuickCommandPalette
 import com.example.ui.components.DesktopCursorOverlay
 import com.example.ui.components.DesktopWindowFrame
+import com.example.ui.components.DevMenuPanel
+import com.example.ui.components.FloatingDevButton
 import com.example.ui.components.FloatingTrackpadDock
 import com.example.ui.components.LionStartMenu
 import com.example.ui.components.NvocAppLogo
 import com.example.ui.components.NvocTaskbar
 import com.example.ui.components.NvocWallpaperLayer
+import com.example.ui.components.QuickControlCenterPopup
 import com.example.ui.components.VolumeControlPopup
 import com.example.ui.theme.BlockedRed
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -86,21 +96,26 @@ import com.example.viewmodel.NvocViewModel
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 @Composable
 fun DesktopScreen(
     state: NvocUiState,
     viewModel: NvocViewModel
 ) {
-    BackHandler(enabled = state.startMenuOpen || state.volumePopupOpen || state.commandPaletteOpen || state.activeWindowId != null) {
+    val anyOverlayOpen = state.startMenuOpen ||
+        state.volumePopupOpen ||
+        state.quickPanelOpen ||
+        state.devMenuOpen ||
+        state.commandPaletteOpen
+
+    BackHandler(enabled = anyOverlayOpen || state.activeWindowId != null) {
         when {
-            state.startMenuOpen || state.volumePopupOpen || state.commandPaletteOpen -> viewModel.closeOverlays()
+            anyOverlayOpen -> viewModel.closeOverlays()
             state.activeWindowId != null -> viewModel.minimizeWindow(state.activeWindowId)
         }
     }
 
-    val density = LocalDensity.current
+    val baseDensity = LocalDensity.current
 
     BoxWithConstraints(
         modifier = Modifier
@@ -121,263 +136,460 @@ fun DesktopScreen(
                 }
             }
     ) {
-        val fullWidthPx = with(density) { maxWidth.toPx() }
-        val fullHeightPx = with(density) { maxHeight.toPx() }
-        val taskbarHeightDp = if (state.settings.taskbarCompact) 48f else 52f
-        val workspaceWidthDp = maxWidth.value
-        val workspaceHeightDp = (maxHeight.value - taskbarHeightDp).coerceAtLeast(220f)
+        val fullWidthPx = with(baseDensity) { maxWidth.toPx() }
+        val fullHeightPx = with(baseDensity) { maxHeight.toPx() }
 
-        // 1. Live / 1K Static / 123+ Procedural / Custom Photo Wallpaper Layer
-        NvocWallpaperLayer(
-            wallpaperId = state.settings.selectedWallpaperId,
-            customUri = state.settings.customWallpaperUri,
-            accent = state.settings.accentPreset
-        )
-
-        // 2. Desktop Workspace Area (above taskbar)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = taskbarHeightDp.dp)
-                .pointerInput(Unit) {
-                    detectTapGestures { viewModel.closeOverlays() }
-                }
+        // Live Smallest-Width (DPI) scaling for the entire NVOC PC shell!
+        val effectiveDensity = remember(
+            baseDensity,
+            fullWidthPx,
+            state.settings.customScaleEnabled,
+            state.settings.smallestWidthDp,
+            state.settings.fontScaleOverride
         ) {
-            // Optional Desktop Clock + Live PC-Plus Status Pill (top-right corner)
-            if (state.settings.showDesktopClock) {
-                DesktopClockWidget(
-                    use24Hour = state.settings.use24HourClock,
-                    ramLabel = "${state.ramUsedMb}/${state.ramTotalMb}MB",
+            if (!state.settings.customScaleEnabled) {
+                baseDensity
+            } else {
+                val targetDensity = (fullWidthPx / state.settings.smallestWidthDp.coerceIn(420, 1100))
+                    .coerceIn(baseDensity.density * 0.58f, baseDensity.density * 1.45f)
+                Density(
+                    density = targetDensity,
+                    fontScale = (baseDensity.fontScale * state.settings.fontScaleOverride).coerceIn(0.75f, 1.35f)
+                )
+            }
+        }
+
+        CompositionLocalProvider(LocalDensity provides effectiveDensity) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val taskbarHeightDp = (if (state.settings.taskbarCompact) 48f else 52f) +
+                    (if (state.settings.floatingTaskbar) 8f else 0f)
+                val workspaceWidthDp = maxWidth.value
+                val workspaceHeightDp = (maxHeight.value - taskbarHeightDp).coerceAtLeast(220f)
+                val iconBoxDp = state.settings.desktopIconSizeDp.dp
+
+                // 1. Live / 1K Static / 123+ Procedural / Custom Photo Wallpaper Layer
+                NvocWallpaperLayer(
+                    wallpaperId = state.settings.selectedWallpaperId,
+                    customUri = state.settings.customWallpaperUri,
+                    accent = state.settings.accentPreset
+                )
+
+                // 2. Desktop Workspace Area (above taskbar)
+                Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(18.dp)
-                )
-            }
-
-            // Desktop Shortcut Icons Grid with REAL multi-color App Logos!
-            val builtInShortcuts = remember {
-                listOf(
-                    BuiltInAppType.BROWSER,
-                    BuiltInAppType.YOUTUBE,
-                    BuiltInAppType.FILES,
-                    BuiltInAppType.CODE_STUDIO,
-                    BuiltInAppType.APP_INSTALLER,
-                    BuiltInAppType.SETTINGS,
-                    BuiltInAppType.TERMINAL,
-                    BuiltInAppType.MONITOR,
-                    BuiltInAppType.CALCULATOR,
-                    BuiltInAppType.PAINT,
-                    BuiltInAppType.NOTES,
-                    BuiltInAppType.CLOCK,
-                    BuiltInAppType.CALENDAR,
-                    BuiltInAppType.ARCADE,
-                    BuiltInAppType.FEATURE_HUB
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                builtInShortcuts.chunked(4).forEach { col ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        col.forEach { app ->
-                            DesktopShortcutTile(
-                                label = app.shortLabel,
-                                icon = { NvocAppLogo(type = app, size = 28.dp) },
-                                onClick = { viewModel.openApp(app) },
-                                tag = "desktop_icon_${app.name.lowercase()}"
+                        .fillMaxSize()
+                        .padding(bottom = taskbarHeightDp.dp)
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { viewModel.closeOverlays() },
+                                onLongPress = { viewModel.toggleDevMenu(1) }
                             )
                         }
+                ) {
+                    // Optional Desktop Clock + Live PC Status Pill (top-right corner)
+                    if (state.settings.showDesktopClock) {
+                        DesktopClockWidget(
+                            use24Hour = state.settings.use24HourClock,
+                            ramLabel = "${state.ramUsedMb}/${state.ramTotalMb}MB",
+                            resLabel = "${state.settings.resolutionPreset.shortLabel} • ${state.settings.smallestWidthDp}sw",
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(14.dp)
+                                .clickable { viewModel.toggleDevMenu(2) }
+                        )
                     }
-                }
-                if (state.installedApps.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        state.installedApps.take(4).forEach { app ->
-                            DesktopShortcutTile(
-                                label = app.name,
-                                icon = {
-                                    Icon(
-                                        imageVector = when (app.kind) {
-                                            InstalledAppKind.APK -> Icons.Rounded.Android
-                                            InstalledAppKind.EXE -> Icons.Rounded.DesktopWindows
-                                            else -> Icons.Rounded.Web
-                                        },
-                                        contentDescription = app.name,
-                                        tint = Color(app.accentColorHex),
-                                        modifier = Modifier.size(24.dp)
+
+                    // Desktop Shortcut Icons Grid with Real Multi-Color App Logos
+                    val builtInShortcuts = remember {
+                        listOf(
+                            BuiltInAppType.BROWSER,
+                            BuiltInAppType.POKI_GAMES,
+                            BuiltInAppType.BGAMES,
+                            BuiltInAppType.NETFLIX,
+                            BuiltInAppType.INSTAGRAM,
+                            BuiltInAppType.YOUTUBE,
+                            BuiltInAppType.APP_STORE,
+                            BuiltInAppType.FILES,
+                            BuiltInAppType.CODE_STUDIO,
+                            BuiltInAppType.APP_INSTALLER,
+                            BuiltInAppType.SETTINGS,
+                            BuiltInAppType.TERMINAL,
+                            BuiltInAppType.MONITOR,
+                            BuiltInAppType.CALCULATOR,
+                            BuiltInAppType.PAINT,
+                            BuiltInAppType.NOTES,
+                            BuiltInAppType.CLOCK,
+                            BuiltInAppType.CALENDAR,
+                            BuiltInAppType.ARCADE,
+                            BuiltInAppType.FEATURE_HUB
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        builtInShortcuts.chunked(4).forEach { col ->
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                col.forEach { app ->
+                                    DesktopShortcutTile(
+                                        label = app.shortLabel,
+                                        iconBoxSize = iconBoxDp,
+                                        icon = { NvocAppLogo(type = app, size = iconBoxDp * 0.65f) },
+                                        onClick = { viewModel.openApp(app) },
+                                        tag = "desktop_icon_${app.name.lowercase()}"
                                     )
-                                },
-                                onClick = { viewModel.launchInstalledApp(app) },
-                                tag = "desktop_installed_${app.id}"
+                                }
+                            }
+                        }
+                        if (state.installedApps.isNotEmpty()) {
+                            state.installedApps.take(8).chunked(4).forEach { col ->
+                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    col.forEach { app ->
+                                        DesktopShortcutTile(
+                                            label = app.name,
+                                            iconBoxSize = iconBoxDp,
+                                            icon = {
+                                                if (!app.customIconUrl.isNullOrBlank()) {
+                                                    AsyncImage(
+                                                        model = app.customIconUrl,
+                                                        contentDescription = app.name,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
+                                                    )
+                                                } else {
+                                                    Icon(
+                                                        imageVector = when (app.kind) {
+                                                            InstalledAppKind.APK -> Icons.Rounded.Android
+                                                            InstalledAppKind.EXE -> Icons.Rounded.DesktopWindows
+                                                            else -> Icons.Rounded.Web
+                                                        },
+                                                        contentDescription = app.name,
+                                                        tint = Color(app.accentColorHex),
+                                                        modifier = Modifier.size(iconBoxDp * 0.56f)
+                                                    )
+                                                }
+                                            },
+                                            onClick = { viewModel.launchInstalledApp(app) },
+                                            tag = "desktop_installed_${app.id}"
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // 3. Multi-Window Stack (Windows 11 Snap Left / Right + Acrylic Glass)
+                    state.windows.sortedBy { it.zIndex }.forEach { win ->
+                        DesktopWindowFrame(
+                            window = win,
+                            isActive = win.id == state.activeWindowId,
+                            isDarkMode = state.settings.isDarkMode,
+                            windowOpacity = state.settings.windowOpacity,
+                            cornerRadiusDp = state.settings.windowCornerRadiusDp,
+                            desktopWidthDp = workspaceWidthDp,
+                            desktopHeightDp = workspaceHeightDp,
+                            onFocus = { viewModel.focusWindow(win.id) },
+                            onClose = { viewModel.closeWindow(win.id) },
+                            onMinimize = { viewModel.minimizeWindow(win.id) },
+                            onToggleMaximize = { viewModel.toggleMaximizeWindow(win.id) },
+                            onSnapLeft = { viewModel.snapWindowHalf(win.id, left = true, workspaceWidthDp, workspaceHeightDp) },
+                            onSnapRight = { viewModel.snapWindowHalf(win.id, left = false, workspaceWidthDp, workspaceHeightDp) },
+                            onMoveDelta = { dx, dy -> viewModel.moveWindow(win.id, dx, dy, workspaceWidthDp, workspaceHeightDp) },
+                            onResizeDelta = { dw, dh -> viewModel.resizeWindow(win.id, dw, dh, workspaceWidthDp, workspaceHeightDp) }
+                        ) {
+                            when (win.appType) {
+                                BuiltInAppType.BROWSER -> NvocBrowserApp(
+                                    initialUrl = win.targetUrl ?: "nvoc://home",
+                                    gpuAcceleration = state.settings.browserGpuAcceleration,
+                                    defaultDesktopMode = state.settings.browserDesktopMode,
+                                    blockPopups = state.settings.browserBlockPopups,
+                                    allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
+                                    cacheVersion = state.browserCacheVersion,
+                                    onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
+                                )
+                                BuiltInAppType.YOUTUBE -> NvocBrowserApp(
+                                    initialUrl = "https://m.youtube.com",
+                                    isYouTubeMode = true,
+                                    gpuAcceleration = state.settings.browserGpuAcceleration,
+                                    defaultDesktopMode = state.settings.browserDesktopMode,
+                                    blockPopups = state.settings.browserBlockPopups,
+                                    allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
+                                    cacheVersion = state.browserCacheVersion,
+                                    onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
+                                )
+                                BuiltInAppType.POKI_GAMES -> NvocBrowserApp(
+                                    initialUrl = "https://poki.com",
+                                    hideQuickStrip = true,
+                                    gpuAcceleration = state.settings.browserGpuAcceleration,
+                                    defaultDesktopMode = true,
+                                    blockPopups = state.settings.browserBlockPopups,
+                                    allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
+                                    cacheVersion = state.browserCacheVersion,
+                                    onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
+                                )
+                                BuiltInAppType.BGAMES -> NvocBrowserApp(
+                                    initialUrl = "https://www.bgames.com",
+                                    hideQuickStrip = true,
+                                    gpuAcceleration = state.settings.browserGpuAcceleration,
+                                    defaultDesktopMode = true,
+                                    blockPopups = state.settings.browserBlockPopups,
+                                    allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
+                                    cacheVersion = state.browserCacheVersion,
+                                    onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
+                                )
+                                BuiltInAppType.NETFLIX -> NvocBrowserApp(
+                                    initialUrl = "https://www.netflix.com",
+                                    hideQuickStrip = true,
+                                    gpuAcceleration = true,
+                                    defaultDesktopMode = true,
+                                    blockPopups = state.settings.browserBlockPopups,
+                                    allowThirdPartyCookies = true,
+                                    cacheVersion = state.browserCacheVersion,
+                                    onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
+                                )
+                                BuiltInAppType.INSTAGRAM -> NvocBrowserApp(
+                                    initialUrl = "https://www.instagram.com",
+                                    hideQuickStrip = true,
+                                    gpuAcceleration = state.settings.browserGpuAcceleration,
+                                    defaultDesktopMode = state.settings.browserDesktopMode,
+                                    blockPopups = state.settings.browserBlockPopups,
+                                    allowThirdPartyCookies = true,
+                                    cacheVersion = state.browserCacheVersion,
+                                    onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
+                                )
+                                BuiltInAppType.APP_STORE -> NvocPcAppStoreApp(
+                                    onLaunchApp = { catalogApp ->
+                                        viewModel.openApp(
+                                            appType = BuiltInAppType.WEB_APP,
+                                            targetUrl = catalogApp.url,
+                                            customTitle = catalogApp.name,
+                                            forceDesktopUa = catalogApp.forceDesktopUa
+                                        )
+                                    },
+                                    onInstallApp = { catalogApp ->
+                                        viewModel.installWebsiteApp(
+                                            name = catalogApp.name,
+                                            rawUrl = catalogApp.url,
+                                            accentColorHex = catalogApp.colorHex
+                                        )
+                                    }
+                                )
+                                BuiltInAppType.FILES -> NvocFilesApp(
+                                    storage = viewModel.storage,
+                                    onOpenInStudio = { path, title -> viewModel.openApp(BuiltInAppType.CODE_STUDIO, targetFilePath = path, customTitle = "Studio — $title") },
+                                    onRunHtmlFile = { path, title -> viewModel.openApp(BuiltInAppType.WEB_APP, targetFilePath = path, customTitle = title) },
+                                    onToast = { viewModel.showToast(it) }
+                                )
+                                BuiltInAppType.CODE_STUDIO, BuiltInAppType.CODE_APP -> NvocCodeStudioApp(
+                                    storage = viewModel.storage,
+                                    initialFilePath = win.targetFilePath,
+                                    onRunHtml = { path, title -> viewModel.openApp(BuiltInAppType.WEB_APP, targetFilePath = path, customTitle = title) },
+                                    onToast = { viewModel.showToast(it) }
+                                )
+                                BuiltInAppType.WEB_APP -> NvocBrowserApp(
+                                    initialUrl = win.targetUrl ?: "nvoc://home",
+                                    localHtmlFilePath = win.targetFilePath,
+                                    hideQuickStrip = true,
+                                    gpuAcceleration = state.settings.browserGpuAcceleration,
+                                    defaultDesktopMode = win.forceDesktopUa || state.settings.browserDesktopMode,
+                                    blockPopups = state.settings.browserBlockPopups,
+                                    allowThirdPartyCookies = state.settings.browserThirdPartyCookies,
+                                    cacheVersion = state.browserCacheVersion
+                                )
+                                BuiltInAppType.APP_INSTALLER -> NvocAppInstallerApp(
+                                    installedApps = state.installedApps,
+                                    onInstallFromUri = { uri -> viewModel.installAppFromUri(uri) },
+                                    onInstallWebsite = { name, url -> viewModel.installWebsiteApp(name, url) },
+                                    onInstallCodeApp = { name, ext, code -> viewModel.installSourceCodeApp(name, ext, code) },
+                                    onLaunchApp = { app -> viewModel.launchInstalledApp(app) },
+                                    onUninstallApp = { id -> viewModel.uninstallApp(id) }
+                                )
+                                BuiltInAppType.SETTINGS -> NvocSettingsApp(
+                                    state = state,
+                                    onUpdateSettings = { fn -> viewModel.updateSettings(fn) },
+                                    onSetAccent = { viewModel.setAccent(it) },
+                                    onSetSelectedWallpaper = { viewModel.setSelectedWallpaper(it) },
+                                    onSetCustomWallpaper = { viewModel.setCustomWallpaper(it) },
+                                    onSetSelectedCursor = { viewModel.setSelectedCursor(it) },
+                                    onOpenSetup = { viewModel.goToSetup() },
+                                    onResetDisplay = { viewModel.resetDisplaySettings() },
+                                    onResetAll = { viewModel.resetAllSettings() },
+                                    onClearCache = { viewModel.clearBrowserCache() }
+                                )
+                                BuiltInAppType.TERMINAL -> NvocTerminalApp(state = state, storage = viewModel.storage)
+                                BuiltInAppType.MONITOR -> NvocSystemMonitorApp(state = state)
+                                BuiltInAppType.CALCULATOR -> NvocCalculatorApp()
+                                BuiltInAppType.PAINT -> NvocPaintApp()
+                                BuiltInAppType.NOTES -> NvocNotesApp(storage = viewModel.storage)
+                                BuiltInAppType.CLOCK -> NvocClockApp()
+                                BuiltInAppType.CALENDAR -> NvocCalendarApp()
+                                BuiltInAppType.ARCADE -> NvocArcadeApp()
+                                BuiltInAppType.FEATURE_HUB -> NvocFeatureHubApp(
+                                    onRunFeature = { feat -> viewModel.executeFeature(feat, workspaceWidthDp, workspaceHeightDp) }
+                                )
+                                BuiltInAppType.PACKAGE_INSPECTOR -> NvocPackageInspectorApp(
+                                    filePath = win.targetFilePath,
+                                    onOpenBrowserSearch = { url -> viewModel.openApp(BuiltInAppType.BROWSER, targetUrl = url) },
+                                    onToast = { viewModel.showToast(it) }
+                                )
+                            }
+                        }
+                    }
+
+                    // 4. Floating Start Menu (Centered for Win11, Left for Classic!)
+                    LionStartMenu(
+                        visible = state.startMenuOpen,
+                        query = state.startMenuQuery,
+                        installedApps = state.installedApps,
+                        isDarkMode = state.settings.isDarkMode,
+                        onQueryChange = { viewModel.setStartMenuQuery(it) },
+                        onOpenBuiltIn = { viewModel.openApp(it) },
+                        onLaunchInstalled = { viewModel.launchInstalledApp(it) },
+                        onOpenSetup = { viewModel.goToSetup() },
+                        onReplayBoot = { viewModel.replayBoot() },
+                        modifier = Modifier
+                            .align(
+                                if (state.settings.taskbarStyle == com.example.model.TaskbarStyle.WIN11_CENTERED) {
+                                    Alignment.BottomCenter
+                                } else {
+                                    Alignment.BottomStart
+                                }
+                            )
+                            .padding(start = 8.dp, bottom = 8.dp)
+                    )
+
+                    // 5. PC-Plus Quick Command Palette (Search 5,200+ features!)
+                    QuickCommandPalette(
+                        visible = state.commandPaletteOpen,
+                        onRunFeature = { feat -> viewModel.executeFeature(feat, workspaceWidthDp, workspaceHeightDp) },
+                        onDismiss = { viewModel.closeOverlays() },
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
+                    )
+
+                    // 6. Windows 11 Quick Settings Control Center
+                    QuickControlCenterPopup(
+                        visible = state.quickPanelOpen,
+                        state = state,
+                        onUpdateSettings = { fn -> viewModel.updateSettings(fn) },
+                        onOpenDevMenu = { viewModel.toggleDevMenu(1) },
+                        onOpenDisplaySettings = { viewModel.openApp(BuiltInAppType.SETTINGS) },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 8.dp)
+                    )
+
+                    // 7. Volume Popup (legacy trigger)
+                    VolumeControlPopup(
+                        visible = state.volumePopupOpen,
+                        volume = state.settings.volumeLevel,
+                        isDarkMode = state.settings.isDarkMode,
+                        onVolumeChange = { v -> viewModel.updateSettings { it.copy(volumeLevel = v) } },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 90.dp, bottom = 8.dp)
+                    )
+
+                    // 8. Optional Mini PC Trackpad Dock
+                    FloatingTrackpadDock(
+                        visible = state.settings.showTrackpadDock,
+                        onMoveDelta = { dx, dy -> viewModel.moveCursorBy(dx, dy, fullWidthPx, fullHeightPx) },
+                        onTapClick = { viewModel.pulseCursorClick() },
+                        onClose = { viewModel.updateSettings { it.copy(showTrackpadDock = false) } },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 64.dp)
+                    )
+
+                    // 9. Floating Dev Menu Panel (Add URL+Name+Logo Apps, Customize PC, Display/DPI, GitHub APK)
+                    DevMenuPanel(
+                        state = state,
+                        onSelectTab = { viewModel.setDevMenuTab(it) },
+                        onClose = { viewModel.closeOverlays() },
+                        onUpdateSettings = { fn -> viewModel.updateSettings(fn) },
+                        onSetAccent = { viewModel.setAccent(it) },
+                        onAddCustomApp = { name, url, iconUrl, accentHex, launchNow ->
+                            viewModel.installWebsiteApp(
+                                name = name,
+                                rawUrl = url,
+                                customIconUrl = iconUrl,
+                                accentColorHex = accentHex,
+                                launchNow = launchNow
+                            )
+                        },
+                        onOpenApp = { viewModel.openApp(it) },
+                        onTileWindows = { viewModel.tileWindows(workspaceWidthDp, workspaceHeightDp) },
+                        onCascadeWindows = { viewModel.cascadeWindows() },
+                        onMinimizeAll = { viewModel.minimizeAllWindows() },
+                        onResetDisplay = { viewModel.resetDisplaySettings() },
+                        onResetAll = { viewModel.resetAllSettings() },
+                        onClearCache = { viewModel.clearBrowserCache() },
+                        onOpenSetup = { viewModel.goToSetup() },
+                        onReplayBoot = { viewModel.replayBoot() },
+                        onToast = { viewModel.showToast(it) },
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+
+                    // 10. Draggable Floating Dev Button
+                    if (state.settings.showDevMenuButton) {
+                        FloatingDevButton(
+                            isOpen = state.devMenuOpen,
+                            onClick = { viewModel.toggleDevMenu() },
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 14.dp, bottom = 14.dp)
+                        )
+                    }
+
+                    // Toast notification chip
+                    state.toastMessage?.let { msg ->
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xEA0B1020),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
+                            modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+                        ) {
+                            Text(
+                                text = msg,
+                                color = Color.White,
+                                fontFamily = JetBrainsMonoFontFamily,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                             )
                         }
                     }
                 }
-            }
 
-            // 3. Multi-Window Stack
-            state.windows.sortedBy { it.zIndex }.forEach { win ->
-                DesktopWindowFrame(
-                    window = win,
-                    isActive = win.id == state.activeWindowId,
-                    isDarkMode = state.settings.isDarkMode,
-                    windowOpacity = state.settings.windowOpacity,
-                    desktopWidthDp = workspaceWidthDp,
-                    desktopHeightDp = workspaceHeightDp,
-                    onFocus = { viewModel.focusWindow(win.id) },
-                    onClose = { viewModel.closeWindow(win.id) },
-                    onMinimize = { viewModel.minimizeWindow(win.id) },
-                    onToggleMaximize = { viewModel.toggleMaximizeWindow(win.id) },
-                    onMoveDelta = { dx, dy -> viewModel.moveWindow(win.id, dx, dy, workspaceWidthDp, workspaceHeightDp) },
-                    onResizeDelta = { dw, dh -> viewModel.resizeWindow(win.id, dw, dh, workspaceWidthDp, workspaceHeightDp) }
-                ) {
-                    when (win.appType) {
-                        BuiltInAppType.BROWSER -> NvocBrowserApp(
-                            initialUrl = win.targetUrl ?: "nvoc://home",
-                            onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
-                        )
-                        BuiltInAppType.YOUTUBE -> NvocBrowserApp(
-                            initialUrl = "https://m.youtube.com",
-                            isYouTubeMode = true,
-                            onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
-                        )
-                        BuiltInAppType.FILES -> NvocFilesApp(
-                            storage = viewModel.storage,
-                            onOpenInStudio = { path, title -> viewModel.openApp(BuiltInAppType.CODE_STUDIO, targetFilePath = path, customTitle = "Studio — $title") },
-                            onRunHtmlFile = { path, title -> viewModel.openApp(BuiltInAppType.WEB_APP, targetFilePath = path, customTitle = title) },
-                            onToast = { viewModel.showToast(it) }
-                        )
-                        BuiltInAppType.CODE_STUDIO, BuiltInAppType.CODE_APP -> NvocCodeStudioApp(
-                            storage = viewModel.storage,
-                            initialFilePath = win.targetFilePath,
-                            onRunHtml = { path, title -> viewModel.openApp(BuiltInAppType.WEB_APP, targetFilePath = path, customTitle = title) },
-                            onToast = { viewModel.showToast(it) }
-                        )
-                        BuiltInAppType.WEB_APP -> NvocBrowserApp(
-                            initialUrl = win.targetUrl ?: "nvoc://home",
-                            localHtmlFilePath = win.targetFilePath
-                        )
-                        BuiltInAppType.APP_INSTALLER -> NvocAppInstallerApp(
-                            installedApps = state.installedApps,
-                            onInstallFromUri = { uri -> viewModel.installAppFromUri(uri) },
-                            onInstallWebsite = { name, url -> viewModel.installWebsiteApp(name, url) },
-                            onInstallCodeApp = { name, ext, code -> viewModel.installSourceCodeApp(name, ext, code) },
-                            onLaunchApp = { app -> viewModel.launchInstalledApp(app) },
-                            onUninstallApp = { id -> viewModel.uninstallApp(id) }
-                        )
-                        BuiltInAppType.SETTINGS -> NvocSettingsApp(
-                            state = state,
-                            onUpdateSettings = { fn -> viewModel.updateSettings(fn) },
-                            onSetAccent = { viewModel.setAccent(it) },
-                            onSetSelectedWallpaper = { viewModel.setSelectedWallpaper(it) },
-                            onSetCustomWallpaper = { viewModel.setCustomWallpaper(it) },
-                            onSetSelectedCursor = { viewModel.setSelectedCursor(it) },
-                            onOpenSetup = { viewModel.goToSetup() }
-                        )
-                        BuiltInAppType.TERMINAL -> NvocTerminalApp(state = state, storage = viewModel.storage)
-                        BuiltInAppType.MONITOR -> NvocSystemMonitorApp(state = state)
-                        BuiltInAppType.CALCULATOR -> NvocCalculatorApp()
-                        BuiltInAppType.PAINT -> NvocPaintApp()
-                        BuiltInAppType.NOTES -> NvocNotesApp(storage = viewModel.storage)
-                        BuiltInAppType.CLOCK -> NvocClockApp()
-                        BuiltInAppType.CALENDAR -> NvocCalendarApp()
-                        BuiltInAppType.ARCADE -> NvocArcadeApp()
-                        BuiltInAppType.FEATURE_HUB -> NvocFeatureHubApp(
-                            onRunFeature = { feat -> viewModel.executeFeature(feat, workspaceWidthDp, workspaceHeightDp) }
-                        )
-                        BuiltInAppType.PACKAGE_INSPECTOR -> NvocPackageInspectorApp(
-                            filePath = win.targetFilePath,
-                            onOpenBrowserSearch = { url -> viewModel.openApp(BuiltInAppType.BROWSER, targetUrl = url) },
-                            onToast = { viewModel.showToast(it) }
-                        )
-                    }
-                }
-            }
+                // 11. Windows 11-Inspired Floating Glass Taskbar
+                NvocTaskbar(
+                    state = state,
+                    onLionClick = { viewModel.toggleStartMenu() },
+                    onOpenCommandPalette = { viewModel.toggleCommandPalette() },
+                    onTileWindows = { viewModel.tileWindows(workspaceWidthDp, workspaceHeightDp) },
+                    onWindowTabClick = { id ->
+                        val win = state.windows.find { it.id == id }
+                        if (win != null && win.id == state.activeWindowId && !win.isMinimized) {
+                            viewModel.minimizeWindow(id)
+                        } else {
+                            viewModel.focusWindow(id)
+                        }
+                    },
+                    onToggleTrackpad = { viewModel.updateSettings { it.copy(showTrackpadDock = !it.showTrackpadDock, cursorEnabled = true) } },
+                    onToggleDarkMode = { viewModel.updateSettings { it.copy(isDarkMode = !it.isDarkMode) } },
+                    onToggleQuickPanel = { viewModel.toggleQuickPanel() },
+                    onQuickOpenApp = { viewModel.openApp(it) },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
 
-            // 4. Floating Start Menu (All Apps)
-            LionStartMenu(
-                visible = state.startMenuOpen,
-                query = state.startMenuQuery,
-                installedApps = state.installedApps,
-                isDarkMode = state.settings.isDarkMode,
-                onQueryChange = { viewModel.setStartMenuQuery(it) },
-                onOpenBuiltIn = { viewModel.openApp(it) },
-                onLaunchInstalled = { viewModel.launchInstalledApp(it) },
-                onOpenSetup = { viewModel.goToSetup() },
-                onReplayBoot = { viewModel.replayBoot() },
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp)
-            )
-
-            // 5. PC-Plus Quick Command Palette (Search 5,200+ features!)
-            QuickCommandPalette(
-                visible = state.commandPaletteOpen,
-                onRunFeature = { feat -> viewModel.executeFeature(feat, workspaceWidthDp, workspaceHeightDp) },
-                onDismiss = { viewModel.closeOverlays() },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp)
-            )
-
-            // 6. Volume Popup
-            VolumeControlPopup(
-                visible = state.volumePopupOpen,
-                volume = state.settings.volumeLevel,
-                isDarkMode = state.settings.isDarkMode,
-                onVolumeChange = { v -> viewModel.updateSettings { it.copy(volumeLevel = v) } },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 90.dp, bottom = 8.dp)
-            )
-
-            // 7. Optional Mini PC Trackpad Dock
-            FloatingTrackpadDock(
-                visible = state.settings.showTrackpadDock,
-                onMoveDelta = { dx, dy -> viewModel.moveCursorBy(dx, dy, fullWidthPx, fullHeightPx) },
-                onTapClick = { viewModel.pulseCursorClick() },
-                onClose = { viewModel.updateSettings { it.copy(showTrackpadDock = false) } },
-                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)
-            )
-
-            // Toast notification chip
-            state.toastMessage?.let { msg ->
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Color(0xEA0B1020),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
-                ) {
-                    Text(
-                        text = msg,
-                        color = Color.White,
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                // Soft software brightness dimmer tied to Quick Settings slider
+                val dimAlpha = (1f - state.settings.brightnessLevel).coerceIn(0f, 0.55f)
+                if (dimAlpha > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = dimAlpha))
                     )
                 }
             }
         }
 
-        // 8. Bottom PC Taskbar
-        NvocTaskbar(
-            state = state,
-            onLionClick = { viewModel.toggleStartMenu() },
-            onOpenCommandPalette = { viewModel.toggleCommandPalette() },
-            onTileWindows = { viewModel.tileWindows(workspaceWidthDp, workspaceHeightDp) },
-            onWindowTabClick = { id ->
-                val win = state.windows.find { it.id == id }
-                if (win != null && win.id == state.activeWindowId && !win.isMinimized) {
-                    viewModel.minimizeWindow(id)
-                } else {
-                    viewModel.focusWindow(id)
-                }
-            },
-            onToggleTrackpad = { viewModel.updateSettings { it.copy(showTrackpadDock = !it.showTrackpadDock, cursorEnabled = true) } },
-            onToggleDarkMode = { viewModel.updateSettings { it.copy(isDarkMode = !it.isDarkMode) } },
-            onToggleVolume = { viewModel.toggleVolumePopup() },
-            onQuickOpenApp = { viewModel.openApp(it) },
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
-
-        // 9. Global Movable PC Cursor Overlay (126+ Cursors!)
+        // 12. Global Movable PC Cursor Overlay (126+ Cursors!)
         if (state.settings.cursorEnabled) {
             val activeCursor = remember(state.settings.selectedCursorId) {
                 CursorCatalog.findById(state.settings.selectedCursorId)
@@ -391,7 +603,7 @@ fun DesktopScreen(
             )
         }
 
-        // 10. Strict Blocked Package Format Alert Dialog
+        // 13. Strict Blocked Package Format Alert Dialog
         state.blockedAlert?.let { alert ->
             AlertDialog(
                 onDismissRequest = { viewModel.dismissBlockedAlert() },
@@ -417,6 +629,7 @@ fun DesktopScreen(
 @Composable
 private fun DesktopShortcutTile(
     label: String,
+    iconBoxSize: androidx.compose.ui.unit.Dp,
     icon: @Composable () -> Unit,
     onClick: () -> Unit,
     tag: String
@@ -424,17 +637,17 @@ private fun DesktopShortcutTile(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(66.dp)
+            .width(64.dp)
             .clip(RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 5.dp, horizontal = 3.dp)
+            .padding(vertical = 4.dp, horizontal = 2.dp)
             .testTag(tag)
     ) {
         Surface(
             shape = RoundedCornerShape(12.dp),
             color = Color(0x88080D1A),
             border = BorderStroke(1.dp, Color(0x38FFFFFF)),
-            modifier = Modifier.size(42.dp)
+            modifier = Modifier.size(iconBoxSize)
         ) {
             Box(contentAlignment = Alignment.Center) { icon() }
         }
@@ -442,7 +655,7 @@ private fun DesktopShortcutTile(
         Text(
             text = label,
             color = Color.White,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -455,13 +668,15 @@ private fun DesktopShortcutTile(
 private fun DesktopClockWidget(
     use24Hour: Boolean,
     ramLabel: String,
+    resLabel: String,
     modifier: Modifier = Modifier
 ) {
     var clock by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
-    LaunchedEffect(use24Hour) {
-        val tf = SimpleDateFormat(if (use24Hour) "HH:mm" else "h:mm a", Locale.getDefault())
-        val df = SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
+    val locale = LocalLocale.current.platformLocale
+    LaunchedEffect(use24Hour, locale) {
+        val tf = SimpleDateFormat(if (use24Hour) "HH:mm" else "h:mm a", locale)
+        val df = SimpleDateFormat("EEEE, MMM d", locale)
         while (true) {
             val d = Date()
             clock = tf.format(d)
@@ -473,18 +688,18 @@ private fun DesktopClockWidget(
         horizontalAlignment = Alignment.End,
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Color(0x66080B14))
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .background(Color(0x6E080B14))
+            .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
-        Text(text = clock, color = Color.White, fontFamily = JetBrainsMonoFontFamily, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Text(text = date, color = Color(0xFFCBD5E1), fontSize = 11.sp)
-        Spacer(Modifier.height(4.dp))
+        Text(text = clock, color = Color.White, fontFamily = JetBrainsMonoFontFamily, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(text = date, color = Color(0xFFCBD5E1), fontSize = 10.sp)
+        Spacer(Modifier.height(3.dp))
         Text(
-            text = "${FeatureCatalog.totalCount}+ Features • ${CursorCatalog.count} Cursors • ${WallpaperCatalog.count} Walls",
+            text = "${PcAppCatalog.count}+ PC Apps • ${FeatureCatalog.totalCount}+ Tools • ${WallpaperCatalog.count} Walls",
             color = VerifiedGreen,
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = 8.sp
         )
-        Text(text = "RAM $ramLabel • NV.iso", color = Color(0xFF94A3B8), fontFamily = JetBrainsMonoFontFamily, fontSize = 8.sp)
+        Text(text = "RAM $ramLabel • $resLabel", color = Color(0xFF94A3B8), fontFamily = JetBrainsMonoFontFamily, fontSize = 8.sp)
     }
 }
