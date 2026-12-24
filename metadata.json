@@ -1,0 +1,6 @@
+{
+  "name": "NVOC",
+  "description": "NV Operating Computer: landscape desktop OS with black-hole verified boot, NV.iso file verification, movable cursor, live wallpapers, built-in browser, YouTube, file manager, code studio, and HTML/web/source app installer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

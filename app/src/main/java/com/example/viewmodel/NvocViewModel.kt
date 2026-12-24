@@ -1,0 +1,714 @@
+package com.example.viewmodel
+
+import android.app.Application
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.BatteryManager
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.NvocPackagePolicy
+import com.example.data.NvocStorage
+import com.example.model.AccentPreset
+import com.example.model.BootFileItem
+import com.example.model.BootFileStatus
+import com.example.model.BuiltInAppType
+import com.example.model.CursorStyle
+import com.example.model.DesktopSettings
+import com.example.model.DesktopWindow
+import com.example.model.InstalledApp
+import com.example.model.InstalledAppKind
+import com.example.model.InstallerResult
+import com.example.model.NvocUiState
+import com.example.model.OsStage
+import com.example.model.WallpaperId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+import kotlin.random.Random
+
+class NvocViewModel(application: Application) : AndroidViewModel(application) {
+    val storage = NvocStorage(application.applicationContext)
+
+    private val _uiState = MutableStateFlow(
+        NvocUiState(
+            stage = OsStage.BOOT,
+            bootFiles = storage.defaultBootFiles(),
+            drivers = storage.defaultDrivers(),
+            settings = storage.loadSettings(),
+            installedApps = storage.loadInstalledApps(),
+            filesRootPath = storage.fsRoot.absolutePath
+        )
+    )
+    val uiState: StateFlow<NvocUiState> = _uiState.asStateFlow()
+
+    private var windowCounter = 1
+    private var toastJob: Job? = null
+    private val accentColors = listOf(0xFFF5B942, 0xFF22D3EE, 0xFFA78BFA, 0xFF34D399, 0xFFFB7185, 0xFF38BDF8)
+
+    init {
+        startTelemetryLoop()
+    }
+
+    private fun startTelemetryLoop() {
+        viewModelScope.launch {
+            var tick = 0L
+            while (true) {
+                val rt = Runtime.getRuntime()
+                val usedMb = ((rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)).toInt().coerceAtLeast(18)
+                val maxMb = (rt.maxMemory() / (1024L * 1024L)).toInt().coerceAtLeast(256)
+                val appCount = _uiState.value.windows.count { !it.isMinimized }
+                val sample = (0.14f + appCount * 0.09f + Random.nextFloat() * 0.14f).coerceIn(0.06f, 0.94f)
+                val wifi = isNetworkOnline()
+                val bat = readBatteryPercent()
+                tick += 1
+                _uiState.update { state ->
+                    state.copy(
+                        ramUsedMb = usedMb,
+                        ramTotalMb = maxMb,
+                        cpuHistory = (state.cpuHistory.drop(1) + sample),
+                        uptimeSeconds = tick * 2L,
+                        wifiConnected = wifi,
+                        batteryPercent = bat
+                    )
+                }
+                delay(2000)
+            }
+        }
+    }
+
+    private fun isNetworkOnline(): Boolean {
+        val cm = getApplication<Application>().getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return true
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun readBatteryPercent(): Int {
+        val bm = getApplication<Application>().getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val pct = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+        return if (pct in 1..100) pct else 100
+    }
+
+    fun goToSetup() {
+        _uiState.update { it.copy(stage = OsStage.SETUP, startMenuOpen = false, volumePopupOpen = false) }
+    }
+
+    fun replayBoot() {
+        _uiState.update { it.copy(stage = OsStage.BOOT, startMenuOpen = false, volumePopupOpen = false) }
+    }
+
+    fun startDesktop(withoutFiles: Boolean = false) {
+        _uiState.update {
+            it.copy(
+                stage = OsStage.DESKTOP,
+                startMenuOpen = false,
+                volumePopupOpen = false
+            )
+        }
+        if (withoutFiles) {
+            showToast("NVOC started in Express Mode (no boot files required)")
+        } else {
+            showToast("NVOC Desktop ready • Verified Boot active")
+        }
+    }
+
+    fun verifyBootFileFromUri(fileId: String, uri: Uri) {
+        viewModelScope.launch {
+            val target = _uiState.value.bootFiles.find { it.id == fileId } ?: return@launch
+            updateBootFile(fileId) {
+                it.copy(status = BootFileStatus.VERIFYING, progress = 0.35f, statusNote = "Computing SHA-256...")
+            }
+            val (pickedName, shaShort, bytesRead) = withContext(Dispatchers.IO) {
+                val name = storage.queryDisplayName(uri)
+                val (hash, size) = storage.computeSha256Short(uri)
+                Triple(name, hash, size)
+            }
+            delay(450)
+            val matchesExpected = pickedName.equals(target.fileName, ignoreCase = true)
+            val sizeKb = (bytesRead / 1024L).coerceAtLeast(1L)
+            val note = if (matchesExpected) {
+                "Verified exact match (${sizeKb} KB)"
+            } else {
+                "Accepted '$pickedName' (${sizeKb} KB) as ${target.fileName}"
+            }
+            storage.markBootFileVerified(fileId, pickedName, shaShort, note)
+            updateBootFile(fileId) {
+                it.copy(
+                    status = BootFileStatus.VERIFIED,
+                    progress = 1f,
+                    importedName = pickedName,
+                    sha256Short = shaShort,
+                    statusNote = note
+                )
+            }
+            showToast("✓ ${target.fileName} verified (SHA-256: $shaShort)")
+        }
+    }
+
+    fun downloadMissingBootFile(fileId: String) {
+        val item = _uiState.value.bootFiles.find { it.id == fileId } ?: return
+        if (item.status == BootFileStatus.DOWNLOADING) return
+        viewModelScope.launch {
+            updateBootFile(fileId) {
+                it.copy(status = BootFileStatus.DOWNLOADING, progress = 0.05f, statusNote = "Connecting to mirror...")
+            }
+            val steps = 14
+            for (i in 1..steps) {
+                delay(110)
+                val pct = i.toFloat() / steps.toFloat()
+                updateBootFile(fileId) {
+                    it.copy(
+                        progress = pct,
+                        statusNote = if (pct < 0.85f) "Downloading ${(pct * 100).toInt()}%..." else "Verifying NV.iso checksum..."
+                    )
+                }
+            }
+            val hash = withContext(Dispatchers.IO) {
+                storage.stageLocalBootManifest(item)
+                storage.copyStringHashShort("${item.fileName}:${item.expectedSizeLabel}:NVOC")
+            }
+            val note = "Manifest verified (${item.expectedSizeLabel})"
+            storage.markBootFileVerified(fileId, item.fileName, hash, note)
+            updateBootFile(fileId) {
+                it.copy(
+                    status = BootFileStatus.VERIFIED,
+                    progress = 1f,
+                    importedName = item.fileName,
+                    sha256Short = hash,
+                    statusNote = note
+                )
+            }
+            showToast("✓ ${item.fileName} downloaded & verified")
+        }
+    }
+
+    private fun updateBootFile(id: String, transform: (BootFileItem) -> BootFileItem) {
+        _uiState.update { state ->
+            state.copy(bootFiles = state.bootFiles.map { if (it.id == id) transform(it) else it })
+        }
+    }
+
+    fun downloadDriver(driverId: String) {
+        val drv = _uiState.value.drivers.find { it.id == driverId } ?: return
+        if (drv.isDownloading || drv.isInstalled) return
+        viewModelScope.launch {
+            updateDriver(driverId) { it.copy(isDownloading = true, progress = 0.04f, speedLabel = "Connecting...") }
+            val steps = 18
+            for (i in 1..steps) {
+                delay(120)
+                val pct = i.toFloat() / steps.toFloat()
+                val speed = "%.1f MB/s".format(8.4f + Random.nextFloat() * 14.2f)
+                updateDriver(driverId) { it.copy(progress = pct, speedLabel = speed) }
+            }
+            withContext(Dispatchers.IO) {
+                storage.stageDriverManifest(drv)
+                storage.markDriverInstalled(driverId)
+            }
+            updateDriver(driverId) {
+                it.copy(isDownloading = false, isInstalled = true, progress = 1f, speedLabel = "Installed")
+            }
+            showToast("✓ ${drv.name} installed")
+        }
+    }
+
+    fun downloadAllDrivers() {
+        _uiState.value.drivers.filter { !it.isInstalled && !it.isDownloading }.forEach {
+            downloadDriver(it.id)
+        }
+    }
+
+    private fun updateDriver(id: String, transform: (com.example.model.DriverPack) -> com.example.model.DriverPack) {
+        _uiState.update { state ->
+            state.copy(drivers = state.drivers.map { if (it.id == id) transform(it) else it })
+        }
+    }
+
+    // ---------- Window Management ----------
+    fun openApp(
+        appType: BuiltInAppType,
+        targetUrl: String? = null,
+        targetFilePath: String? = null,
+        customTitle: String? = null,
+        installedAppId: String? = null
+    ) {
+        val current = _uiState.value
+        // Reuse existing single-instance system window unless opening a specific file/web app
+        if (installedAppId == null && targetFilePath == null && targetUrl == null) {
+            val existing = current.windows.find { it.appType == appType && it.installedAppId == null }
+            if (existing != null) {
+                val maxZ = (current.windows.maxOfOrNull { it.zIndex } ?: 0) + 1
+                _uiState.update { state ->
+                    state.copy(
+                        startMenuOpen = false,
+                        volumePopupOpen = false,
+                        activeWindowId = existing.id,
+                        windows = state.windows.map {
+                            if (it.id == existing.id) it.copy(isMinimized = false, zIndex = maxZ) else it
+                        }
+                    )
+                }
+                return
+            }
+        }
+
+        val maxZ = (current.windows.maxOfOrNull { it.zIndex } ?: 0) + 1
+        val offset = ((windowCounter % 5) * 20).toFloat()
+        val (w, h) = when (appType) {
+            BuiltInAppType.BROWSER, BuiltInAppType.YOUTUBE -> 680f to 350f
+            BuiltInAppType.FILES, BuiltInAppType.CODE_STUDIO -> 640f to 335f
+            BuiltInAppType.SETTINGS, BuiltInAppType.APP_INSTALLER, BuiltInAppType.FEATURE_HUB -> 660f to 345f
+            BuiltInAppType.TERMINAL -> 560f to 300f
+            BuiltInAppType.MONITOR -> 520f to 300f
+            BuiltInAppType.CALCULATOR -> 340f to 335f
+            BuiltInAppType.PAINT -> 600f to 330f
+            BuiltInAppType.NOTES -> 480f to 310f
+            BuiltInAppType.CLOCK -> 520f to 270f
+            BuiltInAppType.CALENDAR -> 420f to 300f
+            BuiltInAppType.ARCADE -> 520f to 290f
+            BuiltInAppType.PACKAGE_INSPECTOR -> 580f to 350f
+            BuiltInAppType.WEB_APP, BuiltInAppType.CODE_APP -> 620f to 330f
+        }
+        windowCounter += 1
+        val win = DesktopWindow(
+            id = "win_${UUID.randomUUID().toString().take(8)}",
+            title = customTitle ?: appType.title,
+            appType = appType,
+            installedAppId = installedAppId,
+            targetUrl = targetUrl,
+            targetFilePath = targetFilePath,
+            xDp = 44f + offset,
+            yDp = 16f + (offset * 0.5f),
+            widthDp = w,
+            heightDp = h,
+            isMaximized = false,
+            zIndex = maxZ
+        )
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows + win,
+                activeWindowId = win.id,
+                startMenuOpen = false,
+                volumePopupOpen = false
+            )
+        }
+    }
+
+    fun launchInstalledApp(app: InstalledApp) {
+        when (app.kind) {
+            InstalledAppKind.WEBSITE, InstalledAppKind.WEB_APP, InstalledAppKind.HTML -> {
+                openApp(
+                    appType = BuiltInAppType.WEB_APP,
+                    installedAppId = app.id,
+                    targetUrl = if (app.isUrl) app.sourceOrUrl else null,
+                    targetFilePath = if (!app.isUrl) app.sourceOrUrl else null,
+                    customTitle = app.name
+                )
+            }
+            InstalledAppKind.JAVA, InstalledAppKind.OTHER_CODE -> {
+                openApp(
+                    appType = BuiltInAppType.CODE_APP,
+                    installedAppId = app.id,
+                    targetFilePath = app.sourceOrUrl,
+                    customTitle = "${app.name} (${app.extension.uppercase()})"
+                )
+            }
+            InstalledAppKind.APK, InstalledAppKind.EXE -> {
+                openApp(
+                    appType = BuiltInAppType.PACKAGE_INSPECTOR,
+                    installedAppId = app.id,
+                    targetFilePath = app.sourceOrUrl,
+                    customTitle = "${app.name}.${app.extension}"
+                )
+            }
+        }
+    }
+
+    fun focusWindow(id: String) {
+        _uiState.update { state ->
+            val maxZ = (state.windows.maxOfOrNull { it.zIndex } ?: 0) + 1
+            state.copy(
+                activeWindowId = id,
+                startMenuOpen = false,
+                volumePopupOpen = false,
+                windows = state.windows.map {
+                    if (it.id == id) it.copy(isMinimized = false, zIndex = maxZ) else it
+                }
+            )
+        }
+    }
+
+    fun closeWindow(id: String) {
+        _uiState.update { state ->
+            val remaining = state.windows.filterNot { it.id == id }
+            val nextActive = remaining.filter { !it.isMinimized }.maxByOrNull { it.zIndex }?.id
+            state.copy(windows = remaining, activeWindowId = nextActive)
+        }
+    }
+
+    fun minimizeWindow(id: String) {
+        _uiState.update { state ->
+            val updated = state.windows.map {
+                if (it.id == id) it.copy(isMinimized = true) else it
+            }
+            val nextActive = updated.filter { !it.isMinimized }.maxByOrNull { it.zIndex }?.id
+            state.copy(windows = updated, activeWindowId = nextActive)
+        }
+    }
+
+    fun toggleMaximizeWindow(id: String) {
+        _uiState.update { state ->
+            val maxZ = (state.windows.maxOfOrNull { it.zIndex } ?: 0) + 1
+            state.copy(
+                activeWindowId = id,
+                windows = state.windows.map {
+                    if (it.id == id) it.copy(isMaximized = !it.isMaximized, zIndex = maxZ) else it
+                }
+            )
+        }
+    }
+
+    fun moveWindow(id: String, deltaXDp: Float, deltaYDp: Float, maxW: Float, maxH: Float) {
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows.map { w ->
+                    if (w.id == id && !w.isMaximized) {
+                        val nx = (w.xDp + deltaXDp).coerceIn(-120f, (maxW - 140f).coerceAtLeast(0f))
+                        val ny = (w.yDp + deltaYDp).coerceIn(0f, (maxH - 80f).coerceAtLeast(0f))
+                        w.copy(xDp = nx, yDp = ny)
+                    } else w
+                }
+            )
+        }
+    }
+
+    fun resizeWindow(id: String, deltaWDp: Float, deltaHDp: Float, maxW: Float, maxH: Float) {
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows.map { w ->
+                    if (w.id == id && !w.isMaximized) {
+                        w.copy(
+                            widthDp = (w.widthDp + deltaWDp).coerceIn(300f, maxW.coerceAtLeast(320f)),
+                            heightDp = (w.heightDp + deltaHDp).coerceIn(200f, maxH.coerceAtLeast(220f))
+                        )
+                    } else w
+                }
+            )
+        }
+    }
+
+    fun toggleStartMenu() {
+        _uiState.update {
+            it.copy(startMenuOpen = !it.startMenuOpen, volumePopupOpen = false, commandPaletteOpen = false, startMenuQuery = "")
+        }
+    }
+
+    fun toggleCommandPalette() {
+        _uiState.update {
+            it.copy(commandPaletteOpen = !it.commandPaletteOpen, startMenuOpen = false, volumePopupOpen = false)
+        }
+    }
+
+    fun closeOverlays() {
+        _uiState.update { it.copy(startMenuOpen = false, volumePopupOpen = false, commandPaletteOpen = false) }
+    }
+
+    fun setStartMenuQuery(q: String) {
+        _uiState.update { it.copy(startMenuQuery = q) }
+    }
+
+    fun toggleVolumePopup() {
+        _uiState.update { it.copy(volumePopupOpen = !it.volumePopupOpen, startMenuOpen = false, commandPaletteOpen = false) }
+    }
+
+    fun tileWindows(maxW: Float, maxH: Float) {
+        val visible = _uiState.value.windows.filter { !it.isMinimized }
+        if (visible.isEmpty()) return
+        val cols = if (visible.size <= 1) 1 else 2
+        val rows = (visible.size + cols - 1) / cols
+        val cellW = (maxW / cols).coerceAtLeast(240f)
+        val cellH = (maxH / rows).coerceAtLeast(180f)
+        _uiState.update { state ->
+            var idx = 0
+            state.copy(
+                windows = state.windows.map { w ->
+                    if (w.isMinimized) w else {
+                        val c = idx % cols
+                        val r = idx / cols
+                        idx++
+                        w.copy(isMaximized = false, xDp = c * cellW, yDp = r * cellH, widthDp = cellW - 4f, heightDp = cellH - 4f)
+                    }
+                }
+            )
+        }
+        showToast("Tiled ${visible.size} windows")
+    }
+
+    fun cascadeWindows() {
+        _uiState.update { state ->
+            var i = 0
+            state.copy(
+                windows = state.windows.map { w ->
+                    if (w.isMinimized) w else {
+                        val off = (i * 28f).coerceAtMost(140f)
+                        i++
+                        w.copy(isMaximized = false, xDp = 24f + off, yDp = 12f + off * 0.45f, widthDp = 560f, heightDp = 310f, zIndex = i)
+                    }
+                }
+            )
+        }
+        showToast("Cascaded open windows")
+    }
+
+    fun minimizeAllWindows() {
+        _uiState.update { state ->
+            state.copy(windows = state.windows.map { it.copy(isMinimized = true) }, activeWindowId = null)
+        }
+        showToast("Showing Desktop")
+    }
+
+    fun executeFeature(item: com.example.data.NvocFeatureItem, maxW: Float, maxH: Float) {
+        when (item.actionType) {
+            com.example.data.FeatureActionType.OPEN_APP -> {
+                BuiltInAppType.entries.firstOrNull { it.name == item.payload }?.let { openApp(it) }
+            }
+            com.example.data.FeatureActionType.APPLY_CURSOR -> {
+                setSelectedCursor(item.payload)
+                showToast("✓ Applied ${item.title}")
+            }
+            com.example.data.FeatureActionType.APPLY_WALLPAPER -> {
+                setSelectedWallpaper(item.payload)
+                showToast("✓ Applied ${item.title}")
+            }
+            com.example.data.FeatureActionType.TILE_WINDOWS -> tileWindows(maxW, maxH)
+            com.example.data.FeatureActionType.CASCADE_WINDOWS -> cascadeWindows()
+            com.example.data.FeatureActionType.MINIMIZE_ALL -> minimizeAllWindows()
+            com.example.data.FeatureActionType.TOGGLE_DARK_MODE -> updateSettings { it.copy(isDarkMode = !it.isDarkMode) }
+            com.example.data.FeatureActionType.TOGGLE_TRACKPAD -> updateSettings { it.copy(showTrackpadDock = !it.showTrackpadDock, cursorEnabled = true) }
+            com.example.data.FeatureActionType.TOGGLE_CLOCK -> updateSettings { it.copy(showDesktopClock = !it.showDesktopClock) }
+            com.example.data.FeatureActionType.OPEN_SETUP -> goToSetup()
+            com.example.data.FeatureActionType.REPLAY_BOOT -> replayBoot()
+            com.example.data.FeatureActionType.SET_OPACITY -> {
+                val op = (item.payload.toFloatOrNull() ?: 92f) / 100f
+                updateSettings { it.copy(windowOpacity = op.coerceIn(0.65f, 1f)) }
+                showToast("Window opacity set to ${item.payload}%")
+            }
+            com.example.data.FeatureActionType.SET_ACCENT -> {
+                AccentPreset.entries.firstOrNull { it.id == item.payload }?.let { setAccent(it) }
+                showToast("Accent updated to ${item.payload}")
+            }
+            com.example.data.FeatureActionType.COPY_TOAST -> showToast("✓ ${item.payload}")
+        }
+    }
+
+    // ---------- Cursor Control ----------
+    fun moveCursorBy(dx: Float, dy: Float, boundsW: Float, boundsH: Float) {
+        _uiState.update { state ->
+            state.copy(
+                cursorXPx = (state.cursorXPx + dx).coerceIn(8f, (boundsW - 8f).coerceAtLeast(8f)),
+                cursorYPx = (state.cursorYPx + dy).coerceIn(8f, (boundsH - 8f).coerceAtLeast(8f))
+            )
+        }
+    }
+
+    fun setCursorPosition(x: Float, y: Float, boundsW: Float, boundsH: Float) {
+        _uiState.update { state ->
+            state.copy(
+                cursorXPx = x.coerceIn(0f, boundsW.coerceAtLeast(10f)),
+                cursorYPx = y.coerceIn(0f, boundsH.coerceAtLeast(10f))
+            )
+        }
+    }
+
+    fun pulseCursorClick() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(cursorClicking = true) }
+            delay(140)
+            _uiState.update { it.copy(cursorClicking = false) }
+        }
+    }
+
+    // ---------- Settings & Themes ----------
+    fun updateSettings(transform: (DesktopSettings) -> DesktopSettings) {
+        _uiState.update { state ->
+            val updated = transform(state.settings)
+            storage.saveSettings(updated)
+            state.copy(settings = updated)
+        }
+    }
+
+    fun setAccent(preset: AccentPreset) = updateSettings { it.copy(accentPreset = preset) }
+    fun setWallpaper(id: WallpaperId) = updateSettings { it.copy(wallpaperId = id, selectedWallpaperId = id.id) }
+    fun setSelectedWallpaper(id: String) = updateSettings { it.copy(selectedWallpaperId = id) }
+    fun setCustomWallpaper(uri: String) = updateSettings {
+        it.copy(wallpaperId = WallpaperId.CUSTOM_URI, selectedWallpaperId = "custom_uri", customWallpaperUri = uri)
+    }
+    fun setCursorStyle(style: CursorStyle) = updateSettings { it.copy(cursorStyle = style) }
+    fun setSelectedCursor(id: String) = updateSettings { it.copy(selectedCursorId = id, cursorEnabled = true) }
+
+    // ---------- App Installer (Strict Format Enforcement) ----------
+    fun installAppFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val fileName = withContext(Dispatchers.IO) { storage.queryDisplayName(uri) }
+            val ext = NvocPackagePolicy.extractExtension(fileName)
+            if (NvocPackagePolicy.isBlockedExtension(ext)) {
+                _uiState.update {
+                    it.copy(
+                        blockedAlert = InstallerResult.Blocked(
+                            extension = ext.uppercase(),
+                            fileName = fileName,
+                            reason = "NVOC blocks .$ext archive packages for security. Supported: HTML, Web Apps, Websites, Java, Source Code, APK (inspect & launch), and EXE (PE inspect)."
+                        )
+                    )
+                }
+                return@launch
+            }
+            val targetFolder = if (ext == "apk" || ext == "exe") "Packages" else "Web Apps"
+            val imported = withContext(Dispatchers.IO) {
+                storage.importUriIntoDirectory(uri, targetFolder)
+            }
+            if (imported == null) {
+                showToast("Could not read selected file")
+                return@launch
+            }
+            val (savedName, savedFile) = imported
+            val appName = savedName.substringBeforeLast('.').ifBlank { savedName }
+            val kind = NvocPackagePolicy.kindForExtension(ext.ifBlank { "txt" })
+            val colorHex = when (kind) {
+                InstalledAppKind.APK -> 0xFF3DDC84L
+                InstalledAppKind.EXE -> 0xFF38BDF8L
+                else -> accentColors.random()
+            }
+            val app = InstalledApp(
+                id = "app_${UUID.randomUUID().toString().take(8)}",
+                name = appName,
+                kind = kind,
+                extension = ext.ifBlank { "txt" },
+                sourceOrUrl = savedFile.absolutePath,
+                isUrl = false,
+                accentColorHex = colorHex,
+                installedAt = System.currentTimeMillis()
+            )
+            addInstalledApp(app)
+            if (kind == InstalledAppKind.APK || kind == InstalledAppKind.EXE) {
+                showToast("✓ Added ${app.name}.${app.extension} — opening inspector")
+                launchInstalledApp(app)
+            } else {
+                showToast("✓ Installed '${app.name}' (.${app.extension})")
+            }
+        }
+    }
+
+    fun installWebsiteApp(name: String, rawUrl: String) {
+        val cleanName = name.trim().ifBlank { "Web App" }
+        val trimmedUrl = rawUrl.trim()
+        val ext = NvocPackagePolicy.extractExtension(trimmedUrl.substringBefore('?'))
+        if (NvocPackagePolicy.isBlockedExtension(ext)) {
+            _uiState.update {
+                it.copy(
+                    blockedAlert = InstallerResult.Blocked(
+                        extension = ext.uppercase(),
+                        fileName = trimmedUrl,
+                        reason = "Direct .$ext package downloads cannot be installed on NVOC. Install an HTML page, Web App, or Website URL instead."
+                    )
+                )
+            }
+            return
+        }
+        val normalized = when {
+            trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://") -> trimmedUrl
+            trimmedUrl.isNotBlank() -> "https://$trimmedUrl"
+            else -> {
+                showToast("Enter a valid Website or Web App URL")
+                return
+            }
+        }
+        val app = InstalledApp(
+            id = "web_${UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            kind = InstalledAppKind.WEBSITE,
+            extension = "web",
+            sourceOrUrl = normalized,
+            isUrl = true,
+            accentColorHex = accentColors.random(),
+            installedAt = System.currentTimeMillis()
+        )
+        addInstalledApp(app)
+        showToast("✓ Installed website '${app.name}'")
+    }
+
+    fun installSourceCodeApp(name: String, extension: String, sourceCode: String) {
+        val cleanExt = extension.trim().trimStart('.').lowercase()
+        val cleanName = name.trim().ifBlank { "MyApp" }
+        if (NvocPackagePolicy.isBlockedExtension(cleanExt)) {
+            _uiState.update {
+                it.copy(
+                    blockedAlert = InstallerResult.Blocked(
+                        extension = cleanExt.uppercase(),
+                        fileName = "$cleanName.$cleanExt",
+                        reason = ".$cleanExt is strictly blocked on NVOC. Use html, css, js, java, py, kt, c, cpp, rs, go, sh, or json."
+                    )
+                )
+            }
+            return
+        }
+        val fileName = "${cleanName.replace(" ", "_")}.$cleanExt"
+        val file = File(storage.fsRoot, "Web Apps/$fileName")
+        storage.writeFileText(file.absolutePath, sourceCode)
+        val app = InstalledApp(
+            id = "src_${UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            kind = NvocPackagePolicy.kindForExtension(cleanExt),
+            extension = cleanExt,
+            sourceOrUrl = file.absolutePath,
+            isUrl = false,
+            accentColorHex = accentColors.random(),
+            installedAt = System.currentTimeMillis()
+        )
+        addInstalledApp(app)
+        showToast("✓ Installed '$cleanName.$cleanExt' to Desktop & All Apps")
+    }
+
+    private fun addInstalledApp(app: InstalledApp) {
+        _uiState.update { state ->
+            val updated = state.installedApps + app
+            storage.saveInstalledApps(updated)
+            state.copy(installedApps = updated)
+        }
+    }
+
+    fun uninstallApp(appId: String) {
+        _uiState.update { state ->
+            val updated = state.installedApps.filterNot { it.id == appId }
+            storage.saveInstalledApps(updated)
+            state.copy(
+                installedApps = updated,
+                windows = state.windows.filterNot { it.installedAppId == appId }
+            )
+        }
+        showToast("App uninstalled")
+    }
+
+    fun dismissBlockedAlert() {
+        _uiState.update { it.copy(blockedAlert = null) }
+    }
+
+    fun showToast(message: String) {
+        toastJob?.cancel()
+        _uiState.update { it.copy(toastMessage = message) }
+        toastJob = viewModelScope.launch {
+            delay(2800)
+            _uiState.update { it.copy(toastMessage = null) }
+        }
+    }
+}
