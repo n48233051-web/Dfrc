@@ -253,6 +253,228 @@ private fun DrawScope.drawProceduralWallpaper(spec: WallpaperSpec, phase: Float)
             }
         }
 
+        WallpaperEngine.LIVE_GALAXY_SPIRAL -> {
+            val cx = w * 0.54f
+            val cy = h * 0.49f
+            // Deep space nebula backdrop glow
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(p1.copy(0.36f), p2.copy(0.18f), Color.Transparent),
+                    Offset(cx, cy),
+                    m * 0.85f
+                ),
+                radius = m * 0.85f,
+                center = Offset(cx, cy)
+            )
+            // Twinkling background stars
+            val rng = Random(spec.seed + 19)
+            for (s in 0 until 75) {
+                val sx = rng.nextFloat() * w
+                val sy = rng.nextFloat() * h
+                val twinkle = 0.25f + 0.75f * (0.5f + 0.5f * sin(rad * 2f + s))
+                drawCircle(
+                    color = if (s % 5 == 0) p2.copy(twinkle * 0.9f) else Color.White.copy(twinkle * 0.72f),
+                    radius = 0.8f + rng.nextFloat() * 1.9f,
+                    center = Offset(sx, sy)
+                )
+            }
+            // Rotating spiral galaxy arms
+            rotate(angle * 0.5f, pivot = Offset(cx, cy)) {
+                val armCount = 4
+                for (arm in 0 until armCount) {
+                    val baseAngle = arm * (2f * PI.toFloat() / armCount)
+                    for (k in 1..42) {
+                        val frac = k / 42f
+                        val rDist = frac * m * 0.56f
+                        val theta = baseAngle + frac * 3.7f
+                        val px = cx + cos(theta) * rDist
+                        val py = cy + sin(theta) * rDist * 0.62f
+                        val col = if (k % 2 == 0) p1 else p2
+                        drawCircle(
+                            color = col.copy(alpha = (1f - frac * 0.65f) * 0.75f),
+                            radius = (1f - frac * 0.55f) * (m * 0.028f) + 1.5f,
+                            center = Offset(px, py)
+                        )
+                    }
+                }
+            }
+            // Bright galactic core
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color.White, p1, p2.copy(0.4f), Color.Transparent), Offset(cx, cy), m * 0.14f),
+                radius = m * 0.14f,
+                center = Offset(cx, cy)
+            )
+        }
+
+        WallpaperEngine.LIVE_WORMHOLE -> {
+            val cx = w * 0.52f
+            val cy = h * 0.50f
+            drawCircle(
+                brush = Brush.radialGradient(listOf(p2.copy(0.32f), p1.copy(0.18f), Color.Transparent), Offset(cx, cy), m * 0.82f),
+                radius = m * 0.82f,
+                center = Offset(cx, cy)
+            )
+            val ringCount = 12
+            for (i in 0 until ringCount) {
+                val t = ((i + phase * 3f) % ringCount) / ringCount
+                val radiusX = m * (0.04f + t * t * 0.85f)
+                val radiusY = radiusX * 0.62f
+                val alpha = (1f - (t - 0.5f) * (t - 0.5f) * 3.6f).coerceIn(0.08f, 0.82f)
+                rotate(sin(rad + i * 0.4f) * 14f, pivot = Offset(cx, cy)) {
+                    drawOval(
+                        color = if (i % 2 == 0) p1.copy(alpha) else p2.copy(alpha),
+                        topLeft = Offset(cx - radiusX, cy - radiusY),
+                        size = Size(radiusX * 2f, radiusY * 2f),
+                        style = Stroke(width = 1.6f + t * 3.8f)
+                    )
+                }
+            }
+            drawCircle(Color(0xFF020108), radius = m * 0.065f, center = Offset(cx, cy))
+            drawCircle(p2.copy(0.85f), radius = m * 0.07f, center = Offset(cx, cy), style = Stroke(width = 2.5f))
+        }
+
+        WallpaperEngine.LIVE_COSMIC_DUST -> {
+            val rng = Random(spec.seed + 313)
+            // Three drifting nebula clouds
+            listOf(
+                Triple(0.28f + sin(rad) * 0.07f, 0.36f, p1.copy(0.28f)),
+                Triple(0.72f + cos(rad) * 0.06f, 0.62f, p2.copy(0.26f)),
+                Triple(0.50f, 0.48f + sin(rad * 0.5f) * 0.05f, p1.copy(0.16f))
+            ).forEach { (fx, fy, col) ->
+                val center = Offset(w * fx, h * fy)
+                drawCircle(
+                    brush = Brush.radialGradient(listOf(col, Color.Transparent), center, m * 0.55f),
+                    radius = m * 0.55f,
+                    center = center
+                )
+            }
+            // Layered drifting stardust particles
+            for (i in 0 until 95) {
+                val bx = rng.nextFloat() * w
+                val by = rng.nextFloat() * h
+                val speed = 0.25f + rng.nextFloat() * 0.75f
+                val px = (bx + phase * w * speed) % w
+                val py = (by + sin(rad + i * 0.45f) * 18f + h) % h
+                val rDot = 1.0f + rng.nextFloat() * 3.0f
+                val col = when (i % 4) {
+                    0 -> p1.copy(0.82f)
+                    1 -> p2.copy(0.78f)
+                    else -> Color.White.copy(0.45f + rng.nextFloat() * 0.45f)
+                }
+                drawCircle(col, radius = rDot, center = Offset(px, py))
+            }
+        }
+
+        WallpaperEngine.LIVE_PULSAR_NEBULA -> {
+            val cx = w * 0.55f
+            val cy = h * 0.46f
+            val pulse = 0.85f + 0.2f * sin(rad * 2f)
+            // Twin cosmic pulsar jets
+            rotate(angle * 0.35f - 28f, pivot = Offset(cx, cy)) {
+                drawLine(
+                    brush = Brush.linearGradient(listOf(Color.Transparent, p2.copy(0.55f), Color.White, p1.copy(0.55f), Color.Transparent), Offset(cx - m * 0.75f, cy), Offset(cx + m * 0.75f, cy)),
+                    start = Offset(cx - m * 0.75f, cy),
+                    end = Offset(cx + m * 0.75f, cy),
+                    strokeWidth = m * 0.045f * pulse,
+                    cap = StrokeCap.Round
+                )
+            }
+            // Shockwave rings
+            for (k in 1..4) {
+                val frac = ((k / 4f) + phase) % 1f
+                drawCircle(
+                    color = (if (k % 2 == 0) p1 else p2).copy((1f - frac) * 0.52f),
+                    radius = frac * m * 0.58f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = 2.6f)
+                )
+            }
+            // Glowing nebula cloud & neutron star core
+            drawCircle(
+                brush = Brush.radialGradient(listOf(Color.White, p2.copy(0.85f), p1.copy(0.35f), Color.Transparent), Offset(cx, cy), m * 0.28f * pulse),
+                radius = m * 0.28f * pulse,
+                center = Offset(cx, cy)
+            )
+            // Ambient stars
+            val rng = Random(spec.seed + 99)
+            for (i in 0 until 55) {
+                drawCircle(Color.White.copy(0.35f + rng.nextFloat() * 0.55f), 0.9f + rng.nextFloat() * 1.5f, Offset(rng.nextFloat() * w, rng.nextFloat() * h))
+            }
+        }
+
+        WallpaperEngine.LIVE_AURORA_X_CURTAIN -> {
+            // Futuristic deep navy sky + silky flowing northern-lights curtains
+            drawRect(brush = Brush.verticalGradient(listOf(Color(0xFF030612), Color(0xFF070C20), Color(0xFF02040C))))
+            val rng = Random(spec.seed + 77)
+            for (i in 0 until 65) {
+                val twinkle = 0.25f + 0.75f * (0.5f + 0.5f * sin(rad * 1.8f + i))
+                drawCircle(Color.White.copy(twinkle * 0.65f), 0.8f + rng.nextFloat() * 1.6f, Offset(rng.nextFloat() * w, rng.nextFloat() * h * 0.62f))
+            }
+            val layers = listOf(
+                Triple(0.28f, p2.copy(0.42f), 0.0f),
+                Triple(0.40f, p1.copy(0.46f), 1.7f),
+                Triple(0.52f, Color(0xFF2EE6A6).copy(0.28f), 3.3f)
+            )
+            layers.forEach { (baseFrac, col, phaseShift) ->
+                val path = Path().apply {
+                    moveTo(0f, h)
+                    val steps = 28
+                    for (i in 0..steps) {
+                        val x = w * (i.toFloat() / steps)
+                        val wave = sin(rad + i * 0.32f + phaseShift) * m * 0.09f +
+                            cos(rad * 0.5f + i * 0.19f + phaseShift) * m * 0.04f
+                        lineTo(x, h * baseFrac + wave)
+                    }
+                    lineTo(w, h)
+                    close()
+                }
+                drawPath(
+                    path = path,
+                    brush = Brush.verticalGradient(
+                        listOf(col, col.copy(alpha = 0.12f), Color.Transparent),
+                        startY = h * (baseFrac - 0.14f),
+                        endY = h * 0.92f
+                    )
+                )
+            }
+            // Subtle glowing horizon orb
+            drawCircle(
+                brush = Brush.radialGradient(listOf(p1.copy(0.22f), p2.copy(0.10f), Color.Transparent), Offset(w * 0.5f, h * 0.88f), m * 0.65f),
+                radius = m * 0.65f,
+                center = Offset(w * 0.5f, h * 0.88f)
+            )
+        }
+
+        WallpaperEngine.LIVE_AURORA_SILK_GRID -> {
+            drawRect(brush = Brush.linearGradient(listOf(Color(0xFF030716), Color(0xFF0A102A), Color(0xFF03040E))))
+            val cx = w * 0.5f
+            val cy = h * 0.44f
+            drawCircle(
+                brush = Brush.radialGradient(listOf(p1.copy(0.32f), p2.copy(0.18f), Color.Transparent), Offset(cx, cy), m * 0.72f),
+                radius = m * 0.72f,
+                center = Offset(cx, cy)
+            )
+            // Soft perspective aurora horizon grid
+            val hz = h * 0.54f
+            for (i in -8..8) {
+                drawLine(p1.copy(0.14f), Offset(cx + i * 16f, hz), Offset(cx + i * 185f, h), 1.3f)
+            }
+            for (j in 0..8) {
+                val t = ((j + phase) % 8f) / 8f
+                val y = hz + t * t * (h - hz)
+                drawLine(p2.copy(0.12f + t * 0.24f), Offset(0f, y), Offset(w, y), 1.2f)
+            }
+            // Floating luminous aurora ribbons
+            val wavePath = Path().apply {
+                for (i in 0..30) {
+                    val x = w * (i / 30f)
+                    val y = h * 0.34f + sin(rad + i * 0.30f) * m * 0.08f
+                    if (i == 0) moveTo(x, y) else lineTo(x, y)
+                }
+            }
+            drawPath(wavePath, brush = Brush.horizontalGradient(listOf(p2.copy(0.15f), p1.copy(0.75f), p2.copy(0.75f), p1.copy(0.15f))), style = Stroke(width = m * 0.03f, cap = StrokeCap.Round))
+        }
+
         WallpaperEngine.PROC_RADIAL_HORIZON -> {
             val cx = w * (0.35f + (spec.seed % 5) * 0.08f)
             val cy = h * 0.48f

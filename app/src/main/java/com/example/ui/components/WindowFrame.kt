@@ -54,10 +54,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.BuiltInAppType
 import com.example.model.DesktopWindow
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.OndemandVideo
+import androidx.compose.material.icons.rounded.PermMedia
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.ViewSidebar
 import androidx.compose.ui.layout.ContentScale
@@ -72,6 +81,15 @@ fun appIconFor(type: BuiltInAppType): ImageVector = when (type) {
     BuiltInAppType.NETFLIX -> Icons.Rounded.Movie
     BuiltInAppType.INSTAGRAM -> Icons.Rounded.PhotoCamera
     BuiltInAppType.BLENDER_3D -> Icons.Rounded.ViewInAr
+    BuiltInAppType.MX_PLAYER -> Icons.Rounded.PlayCircle
+    BuiltInAppType.PRIME_VIDEO -> Icons.Rounded.OndemandVideo
+    BuiltInAppType.MEDIA_HUB -> Icons.Rounded.PermMedia
+    BuiltInAppType.HTTPS_PLUGINS -> Icons.Rounded.Lock
+    BuiltInAppType.AURORA_CORE -> Icons.Rounded.AutoAwesome
+    BuiltInAppType.AURORA_WRITER -> Icons.Rounded.Description
+    BuiltInAppType.AURORA_SHEET -> Icons.Rounded.TableChart
+    BuiltInAppType.AURORA_TASKS -> Icons.Rounded.CheckCircle
+    BuiltInAppType.AURORA_TOOLS -> Icons.Rounded.Build
     BuiltInAppType.APP_STORE -> Icons.Rounded.Storefront
     BuiltInAppType.FILES -> Icons.Rounded.Folder
     BuiltInAppType.CODE_STUDIO -> Icons.Rounded.Code
@@ -108,6 +126,9 @@ fun DesktopWindowFrame(
     onSnapRight: () -> Unit = {},
     onMoveDelta: (dxDp: Float, dyDp: Float) -> Unit,
     onResizeDelta: (dwDp: Float, dhDp: Float) -> Unit,
+    isUbuntuStyle: Boolean = false,
+    isAuroraStyle: Boolean = false,
+    onToggleAlwaysOnTop: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
     if (window.isMinimized) return
@@ -118,12 +139,24 @@ fun DesktopWindowFrame(
     val wDp = if (window.isMaximized) desktopWidthDp else window.widthDp.coerceAtMost(desktopWidthDp)
     val hDp = if (window.isMaximized) desktopHeightDp else window.heightDp.coerceAtMost(desktopHeightDp)
 
-    val surfaceBase = if (isDarkMode) Color(0xFF0C1220) else Color(0xFFF8FAFC)
-    val barBase = if (isDarkMode) Color(0xFF131C30) else Color(0xFFE2E8F0)
-    val borderCol = if (isActive) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-    } else {
-        MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
+    val surfaceBase = when {
+        isAuroraStyle && isDarkMode -> Color(0xFF060B1D)
+        isUbuntuStyle && isDarkMode -> Color(0xFF0E0819)
+        isDarkMode -> Color(0xFF0C1220)
+        else -> Color(0xFFF8FAFC)
+    }
+    val barBase = when {
+        isAuroraStyle && isDarkMode -> Color(0xFF0C1430)
+        isUbuntuStyle && isDarkMode -> Color(0xFF1A102B)
+        isDarkMode -> Color(0xFF131C30)
+        else -> Color(0xFFE2E8F0)
+    }
+    val borderCol = when {
+        window.alwaysOnTop -> Color(0xFF2EE6A6).copy(alpha = 0.9f)
+        isActive && isAuroraStyle -> Color(0xFF00E5FF).copy(alpha = 0.85f)
+        isActive -> MaterialTheme.colorScheme.primary.copy(alpha = 0.78f)
+        isAuroraStyle -> Color(0xFF9D4EDD).copy(alpha = 0.42f)
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
     }
 
     Surface(
@@ -201,6 +234,16 @@ fun DesktopWindowFrame(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isAuroraStyle || window.alwaysOnTop) {
+                            IconButton(onClick = onToggleAlwaysOnTop) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PushPin,
+                                    contentDescription = if (window.alwaysOnTop) "Unpin Window" else "Always on Top",
+                                    tint = if (window.alwaysOnTop) Color(0xFF2EE6A6) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
                         IconButton(onClick = onSnapLeft) {
                             Icon(
                                 imageVector = Icons.Rounded.ViewSidebar,

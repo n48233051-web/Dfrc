@@ -79,6 +79,7 @@ import com.example.model.AccentPreset
 import com.example.model.BuiltInAppType
 import com.example.model.DesktopSettings
 import com.example.model.NvocUiState
+import com.example.model.PcServerProfile
 import com.example.model.ResolutionPreset
 import com.example.model.TaskbarStyle
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -171,6 +172,7 @@ fun DevMenuPanel(
     onClearCache: () -> Unit,
     onOpenSetup: () -> Unit,
     onReplayBoot: () -> Unit,
+    onSwitchServer: (PcServerProfile) -> Unit,
     onToast: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -199,8 +201,8 @@ fun DevMenuPanel(
             border = BorderStroke(1.3.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)),
             shadowElevation = 24.dp,
             modifier = Modifier
-                .width(500.dp)
-                .height(344.dp)
+                .width(512.dp)
+                .height(358.dp)
                 .testTag("dev_menu_panel")
         ) {
             Column(
@@ -229,6 +231,70 @@ fun DevMenuPanel(
                     }
                     IconButton(onClick = onClose, modifier = Modifier.testTag("dev_menu_close")) {
                         Icon(Icons.Rounded.Close, contentDescription = "Close Dev Menu", modifier = Modifier.size(18.dp))
+                    }
+                }
+
+                // 3 Separate Computers Switcher (NVOC PC ↔ Xtro Hyper PC ↔ AURORA PC)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PcServerProfile.entries.forEach { profile ->
+                        val active = state.settings.activeServer == profile
+                        val isXtro = profile == PcServerProfile.XTRO_HYPER
+                        val isAurora = profile == PcServerProfile.AURORA_PC
+                        val accentCol = when {
+                            isAurora -> Color(0xFF00E5FF)
+                            isXtro -> Color(0xFFE95420)
+                            else -> Color(0xFFF5B942)
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (active) accentCol.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) accentCol else MaterialTheme.colorScheme.outline.copy(0.5f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSwitchServer(profile) }
+                                .testTag("dev_server_${profile.id}")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when {
+                                            isAurora -> "✦ ${profile.label}"
+                                            isXtro -> "☠ ${profile.label}"
+                                            else -> profile.shortLabel
+                                        },
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = when {
+                                            isAurora -> "Aurora X • 60 Apps"
+                                            isXtro -> "Ubuntu • Universe"
+                                            else -> "Win11 • Lion 1K"
+                                        },
+                                        fontSize = 8.sp,
+                                        color = if (active) accentCol else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                                Text(
+                                    text = if (active) "ON" else "GO",
+                                    fontSize = 8.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (active) VerifiedGreen else accentCol
+                                )
+                            }
+                        }
                     }
                 }
 

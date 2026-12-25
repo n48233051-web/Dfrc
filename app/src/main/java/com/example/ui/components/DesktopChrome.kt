@@ -45,7 +45,9 @@ import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Web
@@ -96,6 +98,7 @@ import com.example.model.DesktopSettings
 import com.example.model.InstalledApp
 import com.example.model.InstalledAppKind
 import com.example.model.NvocUiState
+import com.example.model.PcServerProfile
 import com.example.model.TaskbarStyle
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.VerifiedGreen
@@ -494,7 +497,7 @@ fun LionStartMenu(
                 OutlinedTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    placeholder = { Text("Search Blender 3D, Poki, Bgames, Netflix, ${PcAppCatalog.count}+ Store, Settings...", fontSize = 10.sp) },
+                    placeholder = { Text("Search Blender, MX, Prime, HTTPS, ${PcAppCatalog.count}+ Store...", fontSize = 10.sp) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(16.dp)) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
@@ -603,6 +606,8 @@ fun QuickControlCenterPopup(
     onUpdateSettings: ((DesktopSettings) -> DesktopSettings) -> Unit,
     onOpenDevMenu: () -> Unit,
     onOpenDisplaySettings: () -> Unit,
+    onSwitchServer: (PcServerProfile) -> Unit = {},
+    onOpenHttpsLab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(visible = visible, enter = fadeIn() + slideInVertically { it / 5 }, exit = fadeOut(), modifier = modifier) {
@@ -614,7 +619,7 @@ fun QuickControlCenterPopup(
             modifier = Modifier.width(292.dp).testTag("win11_quick_panel")
         ) {
             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Quick Settings", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("Quick Settings • ${state.settings.activeServer.shortLabel}", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     QuickTile("Dark", Icons.Rounded.DarkMode, state.settings.isDarkMode, Modifier.weight(1f)) {
                         onUpdateSettings { it.copy(isDarkMode = !it.isDarkMode) }
@@ -641,7 +646,17 @@ fun QuickControlCenterPopup(
                     QuickTile("Trackpad", Icons.Rounded.Mouse, state.settings.showTrackpadDock, Modifier.weight(1f)) {
                         onUpdateSettings { it.copy(showTrackpadDock = !it.showTrackpadDock, cursorEnabled = true) }
                     }
-                    Spacer(Modifier.weight(2f))
+                    val nextServer = when (state.settings.activeServer) {
+                        PcServerProfile.NVOC -> PcServerProfile.XTRO_HYPER
+                        PcServerProfile.XTRO_HYPER -> PcServerProfile.AURORA_PC
+                        PcServerProfile.AURORA_PC -> PcServerProfile.NVOC
+                    }
+                    QuickTile("→ ${nextServer.shortLabel}", Icons.Rounded.SwapHoriz, state.settings.activeServer != PcServerProfile.NVOC, Modifier.weight(1f)) {
+                        onSwitchServer(nextServer)
+                    }
+                    QuickTile("HTTPS", Icons.Rounded.Lock, false, Modifier.weight(1f)) {
+                        onOpenHttpsLab()
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.BrightnessHigh, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))

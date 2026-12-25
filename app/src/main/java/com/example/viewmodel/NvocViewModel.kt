@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.NvocPackagePolicy
 import com.example.data.NvocStorage
 import com.example.model.AccentPreset
+import com.example.model.AuroraNotificationItem
 import com.example.model.BootFileItem
 import com.example.model.BootFileStatus
 import com.example.model.BuiltInAppType
@@ -22,6 +23,7 @@ import com.example.model.InstalledAppKind
 import com.example.model.InstallerResult
 import com.example.model.NvocUiState
 import com.example.model.OsStage
+import com.example.model.PcServerProfile
 import com.example.model.WallpaperId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -46,7 +48,8 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             drivers = storage.defaultDrivers(),
             settings = storage.loadSettings(),
             installedApps = storage.loadInstalledApps(),
-            filesRootPath = storage.fsRoot.absolutePath
+            filesRootPath = storage.fsRoot.absolutePath,
+            auroraNotifications = storage.loadAuroraNotifications()
         )
     )
     val uiState: StateFlow<NvocUiState> = _uiState.asStateFlow()
@@ -120,6 +123,75 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             showToast("NVOC started in Express Mode (no boot files required)")
         } else {
             showToast("NVOC Desktop ready • Verified Boot active")
+        }
+    }
+
+    fun switchServer(target: PcServerProfile) {
+        if (_uiState.value.isSwitchingServer) return
+        if (_uiState.value.settings.activeServer == target) {
+            showToast("Already running ${target.label}")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isSwitchingServer = true,
+                    serverSwitchTarget = target,
+                    startMenuOpen = false,
+                    quickPanelOpen = false,
+                    volumePopupOpen = false,
+                    devMenuOpen = false,
+                    commandPaletteOpen = false
+                )
+            }
+            delay(850)
+            updateSettings { current ->
+                when (target) {
+                    PcServerProfile.XTRO_HYPER -> current.copy(
+                        activeServer = PcServerProfile.XTRO_HYPER,
+                        accentPreset = AccentPreset.UBUNTU_ORANGE,
+                        selectedWallpaperId = "live_universe_galaxy",
+                        isDarkMode = true,
+                        gameTurboMode = true,
+                        browserGpuAcceleration = true
+                    )
+                    PcServerProfile.AURORA_PC -> current.copy(
+                        activeServer = PcServerProfile.AURORA_PC,
+                        accentPreset = AccentPreset.AURORA_NEON,
+                        selectedWallpaperId = "live_aurora_x",
+                        isDarkMode = true,
+                        gameTurboMode = true,
+                        browserGpuAcceleration = true
+                    )
+                    PcServerProfile.NVOC -> current.copy(
+                        activeServer = PcServerProfile.NVOC,
+                        accentPreset = AccentPreset.SOLAR_GOLD,
+                        selectedWallpaperId = "img_blackhole"
+                    )
+                }
+            }
+            if (target == PcServerProfile.AURORA_PC) {
+                pushAuroraNotification(
+                    title = "AURORA X Online",
+                    body = "Glass workspaces 1–4, 60-app suite & real storage engine ready.",
+                    source = "Aurora Core",
+                    isPriority = true
+                )
+            }
+            showToast(
+                when (target) {
+                    PcServerProfile.XTRO_HYPER -> "☠ Xtro Hyper PC (Ubuntu Universe) ready"
+                    PcServerProfile.AURORA_PC -> "✦ AURORA PC (AURORA X Ultimate) ready"
+                    PcServerProfile.NVOC -> "✓ Switched to NVOC PC"
+                }
+            )
+            delay(260)
+            _uiState.update { state ->
+                val nextActive = state.windows
+                    .filter { it.ownerPc == target && !it.isMinimized && (target != PcServerProfile.AURORA_PC || it.workspaceIndex == state.activeWorkspace || it.alwaysOnTop) }
+                    .maxByOrNull { it.zIndex }?.id
+                state.copy(isSwitchingServer = false, serverSwitchTarget = null, activeWindowId = nextActive)
+            }
         }
     }
 
@@ -245,9 +317,11 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
         forceDesktopUa: Boolean = false
     ) {
         val current = _uiState.value
-        // Reuse existing single-instance system window unless opening a specific file/web app
+        // Reuse existing single-instance system window on THIS PC only
         if (installedAppId == null && targetFilePath == null && targetUrl == null) {
-            val existing = current.windows.find { it.appType == appType && it.installedAppId == null }
+            val existing = current.windows.find {
+                it.ownerPc == current.settings.activeServer && it.appType == appType && it.installedAppId == null
+            }
             if (existing != null) {
                 val maxZ = (current.windows.maxOfOrNull { it.zIndex } ?: 0) + 1
                 _uiState.update { state ->
@@ -258,7 +332,7 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                         devMenuOpen = false,
                         activeWindowId = existing.id,
                         windows = state.windows.map {
-                            if (it.id == existing.id) it.copy(isMinimized = false, zIndex = maxZ) else it
+                            if (it.id == existing.id) it.copy(isMinimized = false, zIndex = maxZ, workspaceIndex = current.activeWorkspace) else it
                         }
                     )
                 }
@@ -271,8 +345,14 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
         val (w, h) = when (appType) {
             BuiltInAppType.BROWSER, BuiltInAppType.YOUTUBE,
             BuiltInAppType.POKI_GAMES, BuiltInAppType.BGAMES,
-            BuiltInAppType.NETFLIX, BuiltInAppType.INSTAGRAM -> 700f to 360f
+            BuiltInAppType.NETFLIX, BuiltInAppType.INSTAGRAM,
+            BuiltInAppType.MX_PLAYER, BuiltInAppType.PRIME_VIDEO -> 700f to 360f
             BuiltInAppType.BLENDER_3D -> 740f to 372f
+            BuiltInAppType.MEDIA_HUB, BuiltInAppType.HTTPS_PLUGINS -> 720f to 372f
+            BuiltInAppType.AURORA_CORE -> 735f to 376f
+            BuiltInAppType.AURORA_WRITER, BuiltInAppType.AURORA_SHEET,
+            BuiltInAppType.AURORA_TOOLS -> 690f to 356f
+            BuiltInAppType.AURORA_TASKS -> 540f to 340f
             BuiltInAppType.APP_STORE -> 710f to 365f
             BuiltInAppType.FILES, BuiltInAppType.CODE_STUDIO -> 640f to 340f
             BuiltInAppType.SETTINGS, BuiltInAppType.APP_INSTALLER, BuiltInAppType.FEATURE_HUB -> 690f to 355f
@@ -301,14 +381,16 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             targetUrl = targetUrl,
             targetFilePath = targetFilePath,
             customIconUrl = customIconUrl,
-            forceDesktopUa = forceDesktopUa || appType == BuiltInAppType.NETFLIX || isGame,
+            forceDesktopUa = forceDesktopUa || appType == BuiltInAppType.NETFLIX || appType == BuiltInAppType.PRIME_VIDEO || isGame,
             isGameMode = isGame,
             xDp = 36f + offset,
             yDp = 12f + (offset * 0.4f),
             widthDp = w,
             heightDp = h,
             isMaximized = false,
-            zIndex = maxZ
+            zIndex = maxZ,
+            workspaceIndex = current.activeWorkspace,
+            ownerPc = current.settings.activeServer
         )
         _uiState.update { state ->
             state.copy(
@@ -343,7 +425,7 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                     customIconUrl = app.customIconUrl
                 )
             }
-            InstalledAppKind.APK, InstalledAppKind.EXE -> {
+            InstalledAppKind.APK, InstalledAppKind.EXE, InstalledAppKind.MSI -> {
                 openApp(
                     appType = BuiltInAppType.PACKAGE_INSPECTOR,
                     installedAppId = app.id,
@@ -513,9 +595,88 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                 volumePopupOpen = false,
                 quickPanelOpen = false,
                 devMenuOpen = false,
-                commandPaletteOpen = false
+                commandPaletteOpen = false,
+                auroraNotificationCenterOpen = false
             )
         }
+    }
+
+    fun setWorkspace(index: Int) {
+        val clamped = index.coerceIn(0, 3)
+        _uiState.update { state ->
+            val nextActive = state.windows
+                .filter { it.ownerPc == state.settings.activeServer && !it.isMinimized && (it.workspaceIndex == clamped || it.alwaysOnTop) }
+                .maxByOrNull { it.zIndex }?.id
+            state.copy(activeWorkspace = clamped, activeWindowId = nextActive, startMenuOpen = false)
+        }
+        showToast("Workspace ${clamped + 1}")
+    }
+
+    fun toggleWindowAlwaysOnTop(id: String) {
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows.map { w ->
+                    if (w.id == id) w.copy(alwaysOnTop = !w.alwaysOnTop) else w
+                }
+            )
+        }
+    }
+
+    fun toggleAuroraLock(open: Boolean) {
+        _uiState.update {
+            it.copy(
+                auroraLockScreenOpen = open,
+                startMenuOpen = false,
+                quickPanelOpen = false,
+                devMenuOpen = false,
+                auroraNotificationCenterOpen = false
+            )
+        }
+    }
+
+    fun toggleAuroraNotifications() {
+        _uiState.update {
+            it.copy(
+                auroraNotificationCenterOpen = !it.auroraNotificationCenterOpen,
+                startMenuOpen = false,
+                quickPanelOpen = false,
+                devMenuOpen = false
+            )
+        }
+    }
+
+    fun pushAuroraNotification(title: String, body: String, source: String = "Aurora Core", isPriority: Boolean = false) {
+        val item = AuroraNotificationItem(
+            id = "n_${UUID.randomUUID().toString().take(8)}",
+            title = title,
+            body = body,
+            source = source,
+            timestampLabel = "Now",
+            isPriority = isPriority
+        )
+        _uiState.update { state ->
+            val updated = listOf(item) + state.auroraNotifications.take(39)
+            storage.saveAuroraNotifications(updated)
+            state.copy(auroraNotifications = updated)
+        }
+    }
+
+    fun dismissAuroraNotification(id: String) {
+        _uiState.update { state ->
+            val updated = state.auroraNotifications.filterNot { it.id == id }
+            storage.saveAuroraNotifications(updated)
+            state.copy(auroraNotifications = updated)
+        }
+    }
+
+    fun clearAuroraNotifications() {
+        storage.saveAuroraNotifications(emptyList())
+        _uiState.update { it.copy(auroraNotifications = emptyList()) }
+    }
+
+    fun openAuroraCoreSection(section: String) {
+        _uiState.update { it.copy(auroraInitialSection = section) }
+        openApp(BuiltInAppType.AURORA_CORE)
     }
 
     fun setStartMenuQuery(q: String) {
@@ -535,7 +696,8 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun tileWindows(maxW: Float, maxH: Float) {
-        val visible = _uiState.value.windows.filter { !it.isMinimized }
+        val currentPc = _uiState.value.settings.activeServer
+        val visible = _uiState.value.windows.filter { it.ownerPc == currentPc && !it.isMinimized }
         if (visible.isEmpty()) return
         val cols = if (visible.size <= 1) 1 else 2
         val rows = (visible.size + cols - 1) / cols
@@ -545,7 +707,7 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             var idx = 0
             state.copy(
                 windows = state.windows.map { w ->
-                    if (w.isMinimized) w else {
+                    if (w.ownerPc != currentPc || w.isMinimized) w else {
                         val c = idx % cols
                         val r = idx / cols
                         idx++
@@ -558,11 +720,12 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cascadeWindows() {
+        val currentPc = _uiState.value.settings.activeServer
         _uiState.update { state ->
             var i = 0
             state.copy(
                 windows = state.windows.map { w ->
-                    if (w.isMinimized) w else {
+                    if (w.ownerPc != currentPc || w.isMinimized) w else {
                         val off = (i * 28f).coerceAtMost(140f)
                         i++
                         w.copy(isMaximized = false, xDp = 24f + off, yDp = 12f + off * 0.45f, widthDp = 560f, heightDp = 310f, zIndex = i)
@@ -574,10 +737,14 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun minimizeAllWindows() {
+        val currentPc = _uiState.value.settings.activeServer
         _uiState.update { state ->
-            state.copy(windows = state.windows.map { it.copy(isMinimized = true) }, activeWindowId = null)
+            state.copy(
+                windows = state.windows.map { if (it.ownerPc == currentPc) it.copy(isMinimized = true) else it },
+                activeWindowId = null
+            )
         }
-        showToast("Showing Desktop")
+        showToast("Showing ${currentPc.shortLabel} Desktop")
     }
 
     fun executeFeature(item: com.example.data.NvocFeatureItem, maxW: Float, maxH: Float) {
@@ -624,6 +791,9 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             com.example.data.FeatureActionType.SET_ACCENT -> {
                 AccentPreset.entries.firstOrNull { it.id == item.payload }?.let { setAccent(it) }
                 showToast("Accent updated to ${item.payload}")
+            }
+            com.example.data.FeatureActionType.SWITCH_SERVER -> {
+                PcServerProfile.entries.firstOrNull { it.id == item.payload }?.let { switchServer(it) }
             }
             com.example.data.FeatureActionType.COPY_TOAST -> showToast("✓ ${item.payload}")
         }
@@ -709,13 +879,13 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                         blockedAlert = InstallerResult.Blocked(
                             extension = ext.uppercase(),
                             fileName = fileName,
-                            reason = "NVOC blocks .$ext archive packages for security. Supported: HTML, Web Apps, Websites, Java, Source Code, APK (inspect & launch), and EXE (PE inspect)."
+                            reason = "NVOC blocks .$ext archive packages for security. Supported: HTML, Web Apps, Websites, Java, Source Code, APK, EXE (PE) & MSI (OLE/CFBF Inspect)."
                         )
                     )
                 }
                 return@launch
             }
-            val targetFolder = if (ext == "apk" || ext == "exe") "Packages" else "Web Apps"
+            val targetFolder = if (ext == "apk" || ext == "exe" || ext == "msi") "Packages" else "Web Apps"
             val imported = withContext(Dispatchers.IO) {
                 storage.importUriIntoDirectory(uri, targetFolder)
             }
@@ -729,6 +899,7 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
             val colorHex = when (kind) {
                 InstalledAppKind.APK -> 0xFF3DDC84L
                 InstalledAppKind.EXE -> 0xFF38BDF8L
+                InstalledAppKind.MSI -> 0xFFE95420L
                 else -> accentColors.random()
             }
             val app = InstalledApp(
@@ -742,7 +913,7 @@ class NvocViewModel(application: Application) : AndroidViewModel(application) {
                 installedAt = System.currentTimeMillis()
             )
             addInstalledApp(app)
-            if (kind == InstalledAppKind.APK || kind == InstalledAppKind.EXE) {
+            if (kind == InstalledAppKind.APK || kind == InstalledAppKind.EXE || kind == InstalledAppKind.MSI) {
                 showToast("✓ Added ${app.name}.${app.extension} — opening inspector")
                 launchInstalledApp(app)
             } else {

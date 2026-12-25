@@ -25,6 +25,23 @@ val NebulaViolet = Color(0xFFA78BFA)
 val EmeraldMatrix = Color(0xFF34D399)
 val CrimsonNova = Color(0xFFFB7185)
 
+// Xtro Hyper Ubuntu & World Universe Accents
+val UbuntuOrange = Color(0xFFE95420)
+val UbuntuAubergine = Color(0xFF77216F)
+val UniverseIndigo = Color(0xFF6366F1)
+val CosmicNebula = Color(0xFF8B5CF6)
+val SupernovaMagenta = Color(0xFFEC4899)
+val PulsarCyan = Color(0xFF06B6D4)
+val DeepSpaceBlack = Color(0xFF03040A)
+
+// AURORA PC (AURORA X) Deep Navy, Purple & Cyan Palette
+val AuroraNavyBg = Color(0xFF040714)
+val AuroraNavyPanel = Color(0xFF0B1228)
+val AuroraCyan = Color(0xFF00E5FF)
+val AuroraPurple = Color(0xFF9D4EDD)
+val AuroraMint = Color(0xFF2EE6A6)
+val AuroraRose = Color(0xFFFF5C8A)
+
 // Status Colors
 val VerifiedGreen = Color(0xFF22C55E)
 val WarningAmber = Color(0xFFF59E0B)

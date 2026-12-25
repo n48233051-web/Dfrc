@@ -39,11 +39,25 @@ sealed class InspectedPackage {
         val sectionCount: Int,
         val compiledAt: String
     ) : InspectedPackage()
+
+    data class MsiInfo(
+        val fileName: String,
+        val filePath: String,
+        val fileSizeBytes: Long,
+        val sha256Short: String,
+        val isValidOleCfbf: Boolean,
+        val formatVersion: String,
+        val sectorSizeBytes: Int,
+        val miniSectorSizeBytes: Int,
+        val fatSectorCount: Int,
+        val dirSectorCount: Int,
+        val firstDirSector: String
+    ) : InspectedPackage()
 }
 
 /**
- * Pure static metadata & header inspector for .apk and .exe files.
- * Never loads, executes, or evaluates external DEX/SO/native code.
+ * Pure static metadata & header inspector for .apk, .exe, and .msi files.
+ * Never loads, executes, or evaluates external DEX/SO/PE/MSI native code.
  */
 object NvocBinaryInspector {
 
@@ -135,7 +149,7 @@ object NvocBinaryInspector {
                                     0xAA64 -> "ARM64 (AArch64)"
                                     0x01C0, 0x01C4 -> "ARM (32-bit)"
                                     0x0200 -> "Intel Itanium (IA-64)"
-                                    else -> "Machine 0x${machine.toString(16).uppercase()}"
+                                    else -> "Machine 0x${machine.toString(16).uppercase(Locale.US)}"
                                 }
 
                                 if (timestamp > 0L && timestamp < 4_102_444_800L) {
@@ -146,7 +160,16 @@ object NvocBinaryInspector {
                                 if (optionalSize >= 70) {
                                     val optStart = raf.filePointer
                                     val optMagic = readUInt16LE(raf)
-                                    val subsysOffset = if (optMagic == 0x20B) 68L else 68L
+                                    val peKind = when (optMagic) {
+                                        0x20B -> "PE32+ (64-bit)"
+                                        0x10B -> "PE32 (32-bit)"
+                                        else -> "PE"
+                                    }
+                                    if (arch == "Unknown" || optMagic == 0x20B) {
+                                        if (!arch.contains("64")) arch = "$arch [$peKind]"
+                                    }
+                                    // Subsystem offset is 68 bytes from start of Optional Header for both PE32 and PE32+
+                                    val subsysOffset = 68L
                                     if (optStart + subsysOffset + 2 <= raf.length()) {
                                         raf.seek(optStart + subsysOffset)
                                         subsystem = when (readUInt16LE(raf)) {
@@ -180,6 +203,64 @@ object NvocBinaryInspector {
         )
     }
 
+    fun inspectMsi(file: File): InspectedPackage.MsiInfo {
+        val sha = sha256Short(file)
+        val oleMagic = byteArrayOf(
+            0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(),
+            0xA1.toByte(), 0xB1.toByte(), 0x1A, 0xE1.toByte()
+        )
+        var isValidOle = false
+        var version = "Unknown"
+        var sectorSize = 0
+        var miniSectorSize = 0
+        var fatSectors = 0
+        var dirSectors = 0
+        var firstDir = "N/A"
+
+        runCatching {
+            RandomAccessFile(file, "r").use { raf ->
+                if (raf.length() >= 64) {
+                    val hdr = ByteArray(8)
+                    raf.readFully(hdr)
+                    isValidOle = hdr.contentEquals(oleMagic)
+                    if (isValidOle) {
+                        // Skip CLSID (16 bytes) -> offset 24
+                        raf.seek(24)
+                        val minorVer = readUInt16LE(raf)
+                        val majorVer = readUInt16LE(raf)
+                        version = "CFBF v$majorVer.$minorVer"
+                        // Byte order (2 bytes) at 28
+                        raf.skipBytes(2)
+                        val sectorShift = readUInt16LE(raf)
+                        val miniShift = readUInt16LE(raf)
+                        sectorSize = if (sectorShift in 7..16) 1 shl sectorShift else 512
+                        miniSectorSize = if (miniShift in 4..10) 1 shl miniShift else 64
+                        // Reserved (6 bytes) -> offset 40
+                        raf.skipBytes(6)
+                        dirSectors = readUInt32LE(raf).toInt().coerceAtLeast(0)
+                        fatSectors = readUInt32LE(raf).toInt().coerceAtLeast(0)
+                        val dirStart = readUInt32LE(raf)
+                        firstDir = if (dirStart == 0xFFFFFFFEL) "EndOfChain" else "Sector #$dirStart"
+                    }
+                }
+            }
+        }
+
+        return InspectedPackage.MsiInfo(
+            fileName = file.name,
+            filePath = file.absolutePath,
+            fileSizeBytes = file.length(),
+            sha256Short = sha,
+            isValidOleCfbf = isValidOle,
+            formatVersion = version,
+            sectorSizeBytes = sectorSize,
+            miniSectorSizeBytes = miniSectorSize,
+            fatSectorCount = fatSectors,
+            dirSectorCount = dirSectors,
+            firstDirSector = firstDir
+        )
+    }
+
     private fun readUInt16LE(raf: RandomAccessFile): Int {
         val lo = raf.readUnsignedByte()
         val hi = raf.readUnsignedByte()
@@ -209,6 +290,6 @@ object NvocBinaryInspector {
                 }
             }
         }
-        return md.digest().take(8).joinToString("") { "%02X".format(it) }
+        return md.digest().take(8).joinToString("") { "%02X".format(Locale.US, it) }
     }
 }

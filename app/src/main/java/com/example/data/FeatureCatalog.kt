@@ -34,7 +34,8 @@ enum class FeatureActionType {
     REPLAY_BOOT,
     COPY_TOAST,
     SET_OPACITY,
-    SET_ACCENT
+    SET_ACCENT,
+    SWITCH_SERVER
 }
 
 data class NvocFeatureItem(
@@ -65,6 +66,9 @@ object FeatureCatalog {
                 Triple("Open Verified Boot Setup", "Import UYT.sh, NV.iso & driver packs", FeatureActionType.OPEN_SETUP),
                 Triple("Replay Black Hole Boot Animation", "Restart NVOC with spinning singularity logo", FeatureActionType.REPLAY_BOOT)
             )
+            add(NvocFeatureItem(id++, "Switch Computer → AURORA PC (AURORA X)", "Boot separate AURORA X computer with Glass Workspaces 1–4 & 60-App Suite", FeatureCategory.SYSTEM, FeatureActionType.SWITCH_SERVER, "aurora_pc"))
+            add(NvocFeatureItem(id++, "Switch Computer → Xtro Hyper PC (Ubuntu)", "Boot separate Xtro Hyper computer with Ubuntu dock & Cyber Labs", FeatureCategory.SYSTEM, FeatureActionType.SWITCH_SERVER, "xtro_hyper"))
+            add(NvocFeatureItem(id++, "Switch Computer → NVOC PC", "Boot separate NVOC computer with Win11-style Black Hole & Lion desktop", FeatureCategory.SYSTEM, FeatureActionType.SWITCH_SERVER, "nvoc"))
             coreActions.forEach { (title, sub, act) ->
                 add(NvocFeatureItem(id++, title, sub, FeatureCategory.WINDOWS, act))
             }
@@ -78,10 +82,19 @@ object FeatureCatalog {
                 "INSTAGRAM" to "Launch Instagram Web (Reels & Chat)",
                 "YOUTUBE" to "Launch YouTube Video App",
                 "BLENDER_3D" to "Launch NV Blender 3D Game-Making Studio",
+                "MX_PLAYER" to "Launch MX Player HD Streaming",
+                "PRIME_VIDEO" to "Launch Amazon Prime Video (Desktop UA)",
+                "MEDIA_HUB" to "Launch Media Hub (Zero-Permission Local Player)",
+                "HTTPS_PLUGINS" to "Launch HTTPS Lab (TLS, Headers, DNS & Plugins)",
+                "AURORA_CORE" to "Launch Aurora X Core (60 Apps, Storage, Monitor & Plugins)",
+                "AURORA_WRITER" to "Launch Aurora Writer (Markdown & Rich Docs)",
+                "AURORA_SHEET" to "Launch Aurora Spreadsheet (Live Formulas & CSV Export)",
+                "AURORA_TASKS" to "Launch Aurora Tasks & Planner (Persistent Checklist)",
+                "AURORA_TOOLS" to "Launch Aurora Tools (Units, Hash/Pass/QR, Doc Reader & Clip)",
                 "APP_STORE" to "Launch ${PcAppCatalog.count}+ PC Apps Store",
                 "FILES" to "Launch NV Files PC Explorer",
                 "CODE_STUDIO" to "Launch NV Studio Code Editor",
-                "APP_INSTALLER" to "Launch App Installer (Web, Code, APK & EXE Inspect)",
+                "APP_INSTALLER" to "Launch App Installer (Web, Code, APK, EXE & MSI Inspect)",
                 "SETTINGS" to "Launch Ultra DPI, Wallpapers & Cursors",
                 "TERMINAL" to "Launch NV Shell Terminal",
                 "MONITOR" to "Launch Live System Monitor",
@@ -111,7 +124,7 @@ object FeatureCatalog {
             }
 
             // Accent presets
-            listOf("gold", "cyan", "violet", "emerald", "crimson").forEach { preset ->
+            listOf("gold", "cyan", "violet", "emerald", "crimson", "universe", "cosmic", "supernova", "ubuntu", "aurora_neon", "aurora_mint", "aurora_royal").forEach { preset ->
                 add(NvocFeatureItem(id++, "Theme Accent: ${preset.replaceFirstChar { it.uppercase() }}", "Apply accent across taskbar, windows & controls", FeatureCategory.THEMES, FeatureActionType.SET_ACCENT, preset))
             }
 
@@ -208,7 +221,7 @@ object FeatureCatalog {
             }
 
             // Security rules (500)
-            val secRules = listOf("Block .zip Archive", "Block .xapk Bundle", "Block .ipa Package", "Block .xipa Signed", "Inspect .apk Safe", "Inspect .exe Safe", "Sandbox WebView", "Isolate Renderer", "Safe File Path", "SHA-256 Digest")
+            val secRules = listOf("Block .zip Archive", "Block .xapk Bundle", "Block .ipa Package", "Block .xipa Signed", "Inspect .apk Safe", "Inspect .exe Safe", "Inspect .msi OLE Safe", "TLS 1.3 Audit", "HSTS Header Check", "SHA-256 Digest")
             for (r in 1..500) {
                 val base = secRules[r % secRules.size]
                 add(

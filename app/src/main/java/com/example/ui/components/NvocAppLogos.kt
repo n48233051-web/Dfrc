@@ -154,6 +154,201 @@ fun NvocAppLogo(
                 drawCircle(Color(0xFF265787), radius = w * 0.10f, center = Offset(w * 0.58f, h * 0.56f))
             }
 
+            BuiltInAppType.MX_PLAYER -> {
+                // Iconic blue gradient circle with crisp white play triangle
+                drawCircle(
+                    brush = Brush.linearGradient(listOf(Color(0xFF38BDF8), Color(0xFF1D4ED8))),
+                    radius = r,
+                    center = Offset(cx, cy)
+                )
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.28f),
+                    radius = r * 0.86f,
+                    center = Offset(cx, cy),
+                    style = Stroke(width = w * 0.045f)
+                )
+                val tri = Path().apply {
+                    moveTo(w * 0.40f, h * 0.30f)
+                    lineTo(w * 0.72f, h * 0.50f)
+                    lineTo(w * 0.40f, h * 0.70f)
+                    close()
+                }
+                drawPath(tri, color = Color.White)
+            }
+
+            BuiltInAppType.PRIME_VIDEO -> {
+                // Deep sky-blue rounded badge with signature curved smile arrow
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFF00A8E1), Color(0xFF0066B2))),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
+                )
+                // Stylized "P" play badge
+                val playP = Path().apply {
+                    moveTo(w * 0.38f, h * 0.24f)
+                    lineTo(w * 0.68f, h * 0.41f)
+                    lineTo(w * 0.38f, h * 0.58f)
+                    close()
+                }
+                drawPath(playP, color = Color.White)
+                // Smile arrow underneath
+                drawArc(
+                    color = Color.White,
+                    startAngle = 22f,
+                    sweepAngle = 136f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.18f, h * 0.44f),
+                    size = Size(w * 0.64f, h * 0.34f),
+                    style = Stroke(width = w * 0.08f, cap = StrokeCap.Round)
+                )
+                drawLine(Color.White, Offset(w * 0.74f, h * 0.64f), Offset(w * 0.81f, h * 0.72f), w * 0.06f, StrokeCap.Round)
+            }
+
+            BuiltInAppType.MEDIA_HUB -> {
+                // Cosmic Universe equalizer & film media badge
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFFEC4899), Color(0xFF06B6D4))),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.26f, w * 0.26f)
+                )
+                // Equalizer bars inside
+                val bars = listOf(0.28f to 0.32f, 0.43f to 0.56f, 0.58f to 0.42f, 0.73f to 0.62f)
+                bars.forEach { (bx, bh) ->
+                    val half = bh * h * 0.5f
+                    drawLine(
+                        color = Color.White,
+                        start = Offset(w * bx, cy - half),
+                        end = Offset(w * bx, cy + half),
+                        strokeWidth = w * 0.095f,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
+            BuiltInAppType.HTTPS_PLUGINS -> {
+                // Neon emerald & cyan TLS padlock shield badge
+                drawRoundRect(
+                    color = Color(0xFF06161C),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
+                )
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFF10B981), Color(0xFF06B6D4))),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.24f, w * 0.24f),
+                    style = Stroke(width = w * 0.06f)
+                )
+                // Padlock shackle
+                drawArc(
+                    color = Color(0xFF34D399),
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.31f, h * 0.22f),
+                    size = Size(w * 0.38f, h * 0.34f),
+                    style = Stroke(width = w * 0.085f, cap = StrokeCap.Round)
+                )
+                // Padlock body
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFF34D399), Color(0xFF06B6D4))),
+                    topLeft = Offset(w * 0.24f, h * 0.44f),
+                    size = Size(w * 0.52f, h * 0.36f),
+                    cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
+                )
+                drawCircle(Color(0xFF06161C), radius = w * 0.07f, center = Offset(cx, h * 0.62f))
+            }
+
+            BuiltInAppType.AURORA_CORE -> {
+                // Deep navy + neon cyan/purple Aurora X prism crest
+                drawRoundRect(
+                    color = Color(0xFF040714),
+                    topLeft = Offset(w * 0.05f, h * 0.05f),
+                    size = Size(w * 0.90f, h * 0.90f),
+                    cornerRadius = CornerRadius(w * 0.25f, w * 0.25f)
+                )
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFF00E5FF), Color(0xFF9D4EDD), Color(0xFF2EE6A6))),
+                    topLeft = Offset(w * 0.05f, h * 0.05f),
+                    size = Size(w * 0.90f, h * 0.90f),
+                    cornerRadius = CornerRadius(w * 0.25f, w * 0.25f),
+                    style = Stroke(width = w * 0.065f)
+                )
+                val peak = Path().apply {
+                    moveTo(cx, h * 0.20f)
+                    lineTo(w * 0.78f, h * 0.76f)
+                    lineTo(w * 0.62f, h * 0.76f)
+                    lineTo(cx, h * 0.44f)
+                    lineTo(w * 0.38f, h * 0.76f)
+                    lineTo(w * 0.22f, h * 0.76f)
+                    close()
+                }
+                drawPath(peak, brush = Brush.verticalGradient(listOf(Color(0xFF00E5FF), Color(0xFF9D4EDD))))
+                drawCircle(Color(0xFF2EE6A6), radius = w * 0.09f, center = Offset(cx, h * 0.66f))
+            }
+
+            BuiltInAppType.AURORA_WRITER -> {
+                // Crisp cobalt-cyan document sheet with glowing lines
+                drawRoundRect(
+                    brush = Brush.verticalGradient(listOf(Color(0xFF1D4ED8), Color(0xFF0E7490))),
+                    topLeft = Offset(w * 0.14f, h * 0.08f),
+                    size = Size(w * 0.72f, h * 0.84f),
+                    cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+                )
+                drawLine(Color.White, Offset(w * 0.28f, h * 0.30f), Offset(w * 0.72f, h * 0.30f), w * 0.075f, StrokeCap.Round)
+                drawLine(Color(0xFFBAE6FD), Offset(w * 0.28f, h * 0.48f), Offset(w * 0.72f, h * 0.48f), w * 0.065f, StrokeCap.Round)
+                drawLine(Color(0xFF00E5FF), Offset(w * 0.28f, h * 0.66f), Offset(w * 0.58f, h * 0.66f), w * 0.065f, StrokeCap.Round)
+            }
+
+            BuiltInAppType.AURORA_SHEET -> {
+                // Emerald-mint spreadsheet grid badge
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFF059669), Color(0xFF2EE6A6))),
+                    topLeft = Offset(w * 0.08f, h * 0.12f),
+                    size = Size(w * 0.84f, h * 0.76f),
+                    cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+                )
+                drawLine(Color.White.copy(0.9f), Offset(w * 0.18f, h * 0.36f), Offset(w * 0.82f, h * 0.36f), w * 0.06f)
+                drawLine(Color.White.copy(0.8f), Offset(w * 0.18f, h * 0.60f), Offset(w * 0.82f, h * 0.60f), w * 0.055f)
+                drawLine(Color.White.copy(0.8f), Offset(w * 0.44f, h * 0.22f), Offset(w * 0.44f, h * 0.78f), w * 0.055f)
+                drawLine(Color.White.copy(0.8f), Offset(w * 0.66f, h * 0.22f), Offset(w * 0.66f, h * 0.78f), w * 0.055f)
+            }
+
+            BuiltInAppType.AURORA_TASKS -> {
+                // Purple-rose checklist badge with bold check stroke
+                drawRoundRect(
+                    brush = Brush.linearGradient(listOf(Color(0xFF7C3AED), Color(0xFFFF5C8A))),
+                    topLeft = Offset(w * 0.08f, h * 0.08f),
+                    size = Size(w * 0.84f, h * 0.84f),
+                    cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
+                )
+                drawLine(Color.White, Offset(w * 0.26f, h * 0.52f), Offset(w * 0.44f, h * 0.70f), w * 0.10f, StrokeCap.Round)
+                drawLine(Color.White, Offset(w * 0.44f, h * 0.70f), Offset(w * 0.76f, h * 0.32f), w * 0.10f, StrokeCap.Round)
+            }
+
+            BuiltInAppType.AURORA_TOOLS -> {
+                // Cyan-indigo Swiss toolbox matrix badge
+                drawRoundRect(
+                    color = Color(0xFF0B1228),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.24f, w * 0.24f)
+                )
+                drawRoundRect(
+                    color = Color(0xFF00E5FF),
+                    topLeft = Offset(w * 0.06f, h * 0.06f),
+                    size = Size(w * 0.88f, h * 0.88f),
+                    cornerRadius = CornerRadius(w * 0.24f, w * 0.24f),
+                    style = Stroke(width = w * 0.055f)
+                )
+                drawLine(Color(0xFF2EE6A6), Offset(w * 0.26f, h * 0.28f), Offset(w * 0.74f, h * 0.72f), w * 0.10f, StrokeCap.Round)
+                drawLine(Color(0xFF9D4EDD), Offset(w * 0.74f, h * 0.28f), Offset(w * 0.26f, h * 0.72f), w * 0.10f, StrokeCap.Round)
+                drawCircle(Color.White, radius = w * 0.11f, center = Offset(cx, cy))
+            }
+
             BuiltInAppType.APP_STORE -> {
                 // Windows 11 glass store bag with 4-tile accent grid
                 drawRoundRect(

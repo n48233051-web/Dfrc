@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.example.model.AccentPreset
+import com.example.model.AuroraNotificationItem
+import com.example.model.AuroraPowerProfile
+import com.example.model.AuroraTaskItem
 import com.example.model.BootFileItem
 import com.example.model.BootFileStatus
 import com.example.model.CursorStyle
@@ -11,6 +14,7 @@ import com.example.model.DesktopSettings
 import com.example.model.DriverPack
 import com.example.model.InstalledApp
 import com.example.model.InstalledAppKind
+import com.example.model.PcServerProfile
 import com.example.model.ResolutionPreset
 import com.example.model.TaskbarStyle
 import com.example.model.VirtualFileEntry
@@ -30,7 +34,7 @@ object NvocPackagePolicy {
         "java", "kt", "kts", "py", "c", "h", "cpp", "hpp", "cc",
         "rs", "go", "php", "rb", "swift", "dart", "sql", "sh",
         "xml", "json", "yaml", "yml", "md", "txt", "svg", "csv",
-        "apk", "exe"
+        "apk", "exe", "msi"
     )
 
     fun extractExtension(fileName: String): String {
@@ -54,6 +58,7 @@ object NvocPackagePolicy {
             "js", "ts", "css", "jsx", "tsx", "mjs" -> InstalledAppKind.WEB_APP
             "apk" -> InstalledAppKind.APK
             "exe" -> InstalledAppKind.EXE
+            "msi" -> InstalledAppKind.MSI
             else -> InstalledAppKind.OTHER_CODE
         }
     }
@@ -88,8 +93,9 @@ class NvocStorage(private val context: Context) {
               "architecture": "WebProcessor + Mobile ARM64",
               "resolution": "1K Crisp Landscape",
               "verifiedEntry": "UYT.sh",
-              "supportedPackages": ["html", "web-app", "website", "java", "py", "js", "kt", "c", "cpp", "rs", "go", "sh"],
-              "blockedPackages": ["zip", "exe", "apk", "xapk", "ipa", "xipa"]
+              "servers": ["NVOC Default", "Xtro Hyper (Ubuntu Universe)", "AURORA PC (AURORA X Ultimate)"],
+              "supportedPackages": ["html", "web-app", "website", "java", "py", "js", "kt", "c", "cpp", "rs", "go", "sh", "apk-inspect", "exe-inspect", "msi-inspect"],
+              "blockedPackages": ["zip", "xapk", "ipa", "xipa"]
             }
             """.trimIndent()
         )
@@ -399,6 +405,21 @@ class NvocStorage(private val context: Context) {
             .put("browserBlockPopups", s.browserBlockPopups)
             .put("browserThirdPartyCookies", s.browserThirdPartyCookies)
             .put("gameTurboMode", s.gameTurboMode)
+            .put("activeServer", s.activeServer.id)
+            .put("httpsForceUpgrade", s.httpsForceUpgrade)
+            .put("httpsHeaderAudit", s.httpsHeaderAudit)
+            .put("httpsTlsInspector", s.httpsTlsInspector)
+            .put("httpsJsonPretty", s.httpsJsonPretty)
+            .put("httpsLatencyMonitor", s.httpsLatencyMonitor)
+            .put("auroraThemeVariant", s.auroraThemeVariant)
+            .put("auroraPowerProfile", s.auroraPowerProfile.id)
+            .put("auroraDnd", s.auroraDnd)
+            .put("auroraReducedMotion", s.auroraReducedMotion)
+            .put("auroraHighContrast", s.auroraHighContrast)
+            .put("auroraAutoHideBar", s.auroraAutoHideBar)
+            .put("auroraBarTop", s.auroraBarTop)
+            .put("auroraUserName", s.auroraUserName)
+            .put("auroraDisabledPlugins", s.auroraDisabledPlugins)
         prefs.edit().putString("desktop_settings", json.toString()).apply()
     }
 
@@ -442,7 +463,24 @@ class NvocStorage(private val context: Context) {
                 browserDesktopMode = o.optBoolean("browserDesktopMode", false),
                 browserBlockPopups = o.optBoolean("browserBlockPopups", true),
                 browserThirdPartyCookies = o.optBoolean("browserThirdPartyCookies", true),
-                gameTurboMode = o.optBoolean("gameTurboMode", true)
+                gameTurboMode = o.optBoolean("gameTurboMode", true),
+                activeServer = PcServerProfile.entries.find { it.id == o.optString("activeServer") }
+                    ?: PcServerProfile.NVOC,
+                httpsForceUpgrade = o.optBoolean("httpsForceUpgrade", true),
+                httpsHeaderAudit = o.optBoolean("httpsHeaderAudit", true),
+                httpsTlsInspector = o.optBoolean("httpsTlsInspector", true),
+                httpsJsonPretty = o.optBoolean("httpsJsonPretty", true),
+                httpsLatencyMonitor = o.optBoolean("httpsLatencyMonitor", true),
+                auroraThemeVariant = o.optString("auroraThemeVariant", "Aurora").ifBlank { "Aurora" },
+                auroraPowerProfile = AuroraPowerProfile.entries.find { it.id == o.optString("auroraPowerProfile") }
+                    ?: AuroraPowerProfile.BALANCED,
+                auroraDnd = o.optBoolean("auroraDnd", false),
+                auroraReducedMotion = o.optBoolean("auroraReducedMotion", false),
+                auroraHighContrast = o.optBoolean("auroraHighContrast", false),
+                auroraAutoHideBar = o.optBoolean("auroraAutoHideBar", false),
+                auroraBarTop = o.optBoolean("auroraBarTop", false),
+                auroraUserName = o.optString("auroraUserName", "Aurora User").ifBlank { "Aurora User" },
+                auroraDisabledPlugins = o.optString("auroraDisabledPlugins", "")
             )
         }.getOrDefault(DesktopSettings())
     }
@@ -633,7 +671,7 @@ class NvocStorage(private val context: Context) {
                 }
             }
         }
-        val hex = md.digest().take(6).joinToString("") { "%02X".format(it) }
+        val hex = md.digest().take(6).joinToString("") { "%02X".format(Locale.US, it) }
         return hex to totalBytes
     }
 
@@ -663,6 +701,167 @@ class NvocStorage(private val context: Context) {
 
     fun copyStringHashShort(text: String): String {
         val md = MessageDigest.getInstance("SHA-256")
-        return md.digest(text.toByteArray()).take(6).joinToString("") { "%02X".format(it) }
+        return md.digest(text.toByteArray()).take(6).joinToString("") { "%02X".format(Locale.US, it) }
+    }
+
+    fun loadAuroraTasks(): List<AuroraTaskItem> {
+        val raw = prefs.getString("aurora_tasks", null)
+        if (raw.isNullOrBlank()) {
+            val seed = listOf(
+                AuroraTaskItem("t_1", "Inspect Aurora X Storage Engine", "High", false),
+                AuroraTaskItem("t_2", "Try Virtual Workspaces 1–4 from Glass Taskbar", "Normal", false),
+                AuroraTaskItem("t_3", "Export an Aurora backup snapshot", "Low", false)
+            )
+            saveAuroraTasks(seed)
+            return seed
+        }
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        AuroraTaskItem(
+                            id = o.optString("id", UUID.randomUUID().toString()),
+                            title = o.optString("title", "Task"),
+                            priority = o.optString("priority", "Normal"),
+                            done = o.optBoolean("done", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveAuroraTasks(tasks: List<AuroraTaskItem>) {
+        val arr = JSONArray()
+        tasks.forEach { t ->
+            arr.put(
+                JSONObject()
+                    .put("id", t.id)
+                    .put("title", t.title)
+                    .put("priority", t.priority)
+                    .put("done", t.done)
+            )
+        }
+        prefs.edit().putString("aurora_tasks", arr.toString()).apply()
+    }
+
+    fun loadAuroraNotifications(): List<AuroraNotificationItem> {
+        val raw = prefs.getString("aurora_notifications", null)
+        if (raw.isNullOrBlank()) {
+            val seed = listOf(
+                AuroraNotificationItem(
+                    id = "n_welcome",
+                    title = "AURORA X Ready",
+                    body = "Deep navy glass shell, 4 workspaces, 60-app suite & real storage engine loaded.",
+                    source = "Aurora Core",
+                    timestampLabel = "Now",
+                    isPriority = true
+                )
+            )
+            saveAuroraNotifications(seed)
+            return seed
+        }
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(
+                        AuroraNotificationItem(
+                            id = o.optString("id", UUID.randomUUID().toString()),
+                            title = o.optString("title", "Notification"),
+                            body = o.optString("body", ""),
+                            source = o.optString("source", "Aurora"),
+                            timestampLabel = o.optString("timestampLabel", "Now"),
+                            isPriority = o.optBoolean("isPriority", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun saveAuroraNotifications(list: List<AuroraNotificationItem>) {
+        val arr = JSONArray()
+        list.take(40).forEach { n ->
+            arr.put(
+                JSONObject()
+                    .put("id", n.id)
+                    .put("title", n.title)
+                    .put("body", n.body)
+                    .put("source", n.source)
+                    .put("timestampLabel", n.timestampLabel)
+                    .put("isPriority", n.isPriority)
+            )
+        }
+        prefs.edit().putString("aurora_notifications", arr.toString()).apply()
+    }
+
+    fun exportAuroraBackup(settings: DesktopSettings, apps: List<InstalledApp>): File {
+        val tasksArr = JSONArray().apply {
+            loadAuroraTasks().forEach { t ->
+                put(JSONObject().put("id", t.id).put("title", t.title).put("priority", t.priority).put("done", t.done))
+            }
+        }
+        val appsArr = JSONArray().apply {
+            apps.forEach { a ->
+                put(
+                    JSONObject()
+                        .put("id", a.id)
+                        .put("name", a.name)
+                        .put("kind", a.kind.name)
+                        .put("extension", a.extension)
+                        .put("sourceOrUrl", a.sourceOrUrl)
+                        .put("isUrl", a.isUrl)
+                        .put("accentColorHex", a.accentColorHex)
+                )
+            }
+        }
+        val snapshot = JSONObject()
+            .put("product", "AURORA PC (AURORA X v1.0 Ultimate)")
+            .put("exportedAt", System.currentTimeMillis())
+            .put("activeServer", settings.activeServer.id)
+            .put("auroraThemeVariant", settings.auroraThemeVariant)
+            .put("auroraPowerProfile", settings.auroraPowerProfile.id)
+            .put("auroraUserName", settings.auroraUserName)
+            .put("auroraBarTop", settings.auroraBarTop)
+            .put("auroraAutoHideBar", settings.auroraAutoHideBar)
+            .put("auroraDisabledPlugins", settings.auroraDisabledPlugins)
+            .put("auroraHighContrast", settings.auroraHighContrast)
+            .put("auroraReducedMotion", settings.auroraReducedMotion)
+            .put("installedAppsCount", apps.size)
+            .put("installedApps", appsArr)
+            .put("auroraTasks", tasksArr)
+        val outFile = File(fsRoot, "Downloads/aurora_backup.json")
+        outFile.parentFile?.mkdirs()
+        outFile.writeText(snapshot.toString(2))
+        return outFile
+    }
+
+    fun importAuroraBackup(relativeOrAbsPath: String = "Downloads/aurora_backup.json"): JSONObject? {
+        val file = resolveSafeFile(relativeOrAbsPath) ?: return null
+        if (!file.exists() || !file.isFile) return null
+        return runCatching {
+            val obj = JSONObject(file.readText())
+            obj.optJSONArray("auroraTasks")?.let { arr ->
+                val tasks = buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        add(
+                            AuroraTaskItem(
+                                id = o.optString("id", UUID.randomUUID().toString()),
+                                title = o.optString("title", "Task"),
+                                priority = o.optString("priority", "Normal"),
+                                done = o.optBoolean("done", false)
+                            )
+                        )
+                    }
+                }
+                saveAuroraTasks(tasks)
+            }
+            obj
+        }.getOrNull()
     }
 }

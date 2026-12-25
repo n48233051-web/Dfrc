@@ -3,13 +3,73 @@ package com.example.model
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
 import com.example.R
+import com.example.ui.theme.AuroraCyan
+import com.example.ui.theme.AuroraMint
+import com.example.ui.theme.AuroraPurple
+import com.example.ui.theme.CosmicNebula
 import com.example.ui.theme.CrimsonNova
 import com.example.ui.theme.EmeraldMatrix
 import com.example.ui.theme.NebulaViolet
+import com.example.ui.theme.PulsarCyan
 import com.example.ui.theme.SingularityBlue
 import com.example.ui.theme.SingularityCyan
 import com.example.ui.theme.SolarGold
 import com.example.ui.theme.SolarGoldSoft
+import com.example.ui.theme.SupernovaMagenta
+import com.example.ui.theme.UbuntuOrange
+import com.example.ui.theme.UniverseIndigo
+
+enum class PcServerProfile(
+    val id: String,
+    val label: String,
+    val shortLabel: String,
+    val subtitle: String,
+    val kernelBadge: String
+) {
+    NVOC(
+        id = "nvoc",
+        label = "NVOC PC",
+        shortLabel = "NVOC PC",
+        subtitle = "Black Hole & Lion • Win11-style 1K/8K Computer",
+        kernelBadge = "NV.iso v4.2"
+    ),
+    XTRO_HYPER(
+        id = "xtro_hyper",
+        label = "Xtro Hyper PC",
+        shortLabel = "Xtro PC",
+        subtitle = "Ubuntu Universe OS • Coding, Cyber Labs & Game Studio",
+        kernelBadge = "Xtro-Ubuntu 24.04 LTS"
+    ),
+    AURORA_PC(
+        id = "aurora_pc",
+        label = "AURORA PC",
+        shortLabel = "Aurora PC",
+        subtitle = "AURORA X OS • Glass Workspaces, 60 Apps & Core Suite",
+        kernelBadge = "AURORA X v1.0 Ultimate"
+    )
+}
+
+enum class AuroraPowerProfile(val id: String, val label: String) {
+    PERFORMANCE("perf", "Performance"),
+    BALANCED("balanced", "Balanced"),
+    POWER_SAVER("saver", "Power Saver")
+}
+
+data class AuroraNotificationItem(
+    val id: String,
+    val title: String,
+    val body: String,
+    val source: String,
+    val timestampLabel: String,
+    val isPriority: Boolean = false
+)
+
+data class AuroraTaskItem(
+    val id: String,
+    val title: String,
+    val priority: String = "Normal",
+    val done: Boolean = false
+)
 
 enum class OsStage {
     BOOT,
@@ -63,7 +123,14 @@ enum class AccentPreset(
     SINGULARITY_CYAN("cyan", "Event Cyan", SingularityCyan, SolarGoldSoft),
     NEBULA_VIOLET("violet", "Nebula Violet", NebulaViolet, SingularityBlue),
     EMERALD_MATRIX("emerald", "Matrix Emerald", EmeraldMatrix, SingularityCyan),
-    CRIMSON_NOVA("crimson", "Crimson Nova", CrimsonNova, SolarGold)
+    CRIMSON_NOVA("crimson", "Crimson Nova", CrimsonNova, SolarGold),
+    DEEP_UNIVERSE("universe", "Deep Universe", UniverseIndigo, PulsarCyan),
+    COSMIC_NEBULA("cosmic", "Cosmic Nebula", CosmicNebula, SupernovaMagenta),
+    SUPERNOVA_X("supernova", "Supernova X", SupernovaMagenta, PulsarCyan),
+    UBUNTU_ORANGE("ubuntu", "Ubuntu Orange", UbuntuOrange, CosmicNebula),
+    AURORA_NEON("aurora_neon", "Aurora X", AuroraCyan, AuroraPurple),
+    AURORA_MINT("aurora_mint", "Aurora Mint", AuroraMint, AuroraCyan),
+    AURORA_ROYAL("aurora_royal", "Aurora Royal", AuroraPurple, AuroraCyan)
 }
 
 enum class WallpaperId(
@@ -141,7 +208,22 @@ data class DesktopSettings(
     val browserDesktopMode: Boolean = false,
     val browserBlockPopups: Boolean = true,
     val browserThirdPartyCookies: Boolean = true,
-    val gameTurboMode: Boolean = true
+    val gameTurboMode: Boolean = true,
+    val activeServer: PcServerProfile = PcServerProfile.NVOC,
+    val httpsForceUpgrade: Boolean = true,
+    val httpsHeaderAudit: Boolean = true,
+    val httpsTlsInspector: Boolean = true,
+    val httpsJsonPretty: Boolean = true,
+    val httpsLatencyMonitor: Boolean = true,
+    val auroraThemeVariant: String = "Aurora",
+    val auroraPowerProfile: AuroraPowerProfile = AuroraPowerProfile.BALANCED,
+    val auroraDnd: Boolean = false,
+    val auroraReducedMotion: Boolean = false,
+    val auroraHighContrast: Boolean = false,
+    val auroraAutoHideBar: Boolean = false,
+    val auroraBarTop: Boolean = false,
+    val auroraUserName: String = "Aurora User",
+    val auroraDisabledPlugins: String = ""
 )
 
 enum class BuiltInAppType(
@@ -156,7 +238,16 @@ enum class BuiltInAppType(
     NETFLIX("Netflix", "Netflix"),
     INSTAGRAM("Instagram", "Instagram"),
     BLENDER_3D("NV Blender 3D", "Blender"),
-    APP_STORE("900+ PC Apps", "PC Apps"),
+    MX_PLAYER("MX Player", "MX Player"),
+    PRIME_VIDEO("Prime Video", "Prime Video"),
+    MEDIA_HUB("Media Hub", "Media"),
+    HTTPS_PLUGINS("HTTPS Lab", "HTTPS Lab"),
+    AURORA_CORE("Aurora X Core", "Aurora X"),
+    AURORA_WRITER("Aurora Writer", "Writer"),
+    AURORA_SHEET("Aurora Sheet", "Sheet"),
+    AURORA_TASKS("Aurora Tasks", "Tasks"),
+    AURORA_TOOLS("Aurora Tools", "Tools"),
+    APP_STORE("2000+ PC Apps", "PC Apps"),
     FILES("NV Files", "Files"),
     CODE_STUDIO("NV Studio", "Studio"),
     APP_INSTALLER("App Installer", "Installer"),
@@ -182,7 +273,8 @@ enum class InstalledAppKind(val label: String) {
     JAVA("Java Source"),
     OTHER_CODE("Source App"),
     APK("Android APK"),
-    EXE("Windows EXE")
+    EXE("Windows EXE"),
+    MSI("Windows MSI")
 }
 
 data class InstalledApp(
@@ -213,7 +305,10 @@ data class DesktopWindow(
     val heightDp: Float = 360f,
     val isMinimized: Boolean = false,
     val isMaximized: Boolean = false,
-    val zIndex: Int = 1
+    val zIndex: Int = 1,
+    val workspaceIndex: Int = 0,
+    val alwaysOnTop: Boolean = false,
+    val ownerPc: PcServerProfile = PcServerProfile.NVOC
 )
 
 data class VirtualFileEntry(
@@ -266,5 +361,13 @@ data class NvocUiState(
     val uptimeSeconds: Long = 0L,
     val wifiConnected: Boolean = true,
     val batteryPercent: Int = 100,
-    val browserCacheVersion: Int = 0
+    val browserCacheVersion: Int = 0,
+    val isSwitchingServer: Boolean = false,
+    val serverSwitchTarget: PcServerProfile? = null,
+    val activeWorkspace: Int = 0,
+    val auroraLockScreenOpen: Boolean = false,
+    val auroraNotificationCenterOpen: Boolean = false,
+    val auroraNotifications: List<AuroraNotificationItem> = emptyList(),
+    val auroraStartTab: Int = 0,
+    val auroraInitialSection: String? = null
 )

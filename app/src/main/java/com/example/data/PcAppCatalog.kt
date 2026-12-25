@@ -17,7 +17,11 @@ enum class PcAppCategory(val label: String) {
     UTILITIES("Utilities"),
     SHOPPING("Shopping"),
     FINANCE("Finance"),
-    TRAVEL("Travel")
+    TRAVEL("Travel"),
+    CYBER_LABS("Cyber & Sec"),
+    LINUX_UBUNTU("Ubuntu/Linux"),
+    UNIVERSE("Universe"),
+    MEDIA("Media")
 }
 
 data class PcCatalogApp(
@@ -1001,6 +1005,9 @@ object PcAppCatalog {
             add(n, u, t, PcAppCategory.UTILITIES, n.take(2).uppercase(), palette[(i + 7) % palette.size])
         }
 
+        // Merge 1,000+ Xtro Hyper Ubuntu Universe, Cyber Labs, Linux, Game Dev & Media apps
+        core += XtroAppCatalog.extraApps()
+
         core
             .distinctBy { it.first.first.lowercase() }
             .mapIndexed { idx, (info, meta) ->
@@ -1016,6 +1023,7 @@ object PcAppCatalog {
                     badge = badge,
                     colorHex = colorHex,
                     forceDesktopUa = name == "Netflix" ||
+                        name.contains("Prime Video") ||
                         cat == PcAppCategory.GAME_DEV ||
                         lowerUrl.contains("poki.com") ||
                         lowerUrl.contains("bgames.com") ||

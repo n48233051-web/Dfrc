@@ -100,7 +100,7 @@ fun NvocAppInstallerApp(
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = VerifiedGreen, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            "Allowed: HTML, Web App, Website, Java, Code, .apk (Inspect/Launch), .exe (PE Inspect)",
+                            "Allowed: HTML, Web App, Website, Java, Code, .apk, .exe (PE), .msi (OLE/CFBF Inspect)",
                             color = VerifiedGreen,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold
@@ -152,9 +152,9 @@ fun NvocAppInstallerApp(
                                 modifier = Modifier.size(34.dp)
                             )
                             Spacer(Modifier.height(6.dp))
-                            Text("Select APK, EXE, HTML, Java, or Source File", style = MaterialTheme.typography.titleMedium)
+                            Text("Select APK, EXE, MSI, HTML, Java, or Source File", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Safely inspects .apk (launches if already installed) & .exe PE headers, and runs HTML/Web apps. Blocks .zip/.xapk/.ipa/.xipa.",
+                                "Safely inspects .apk, .exe (PE/MZ) & .msi (OLE/CFBF) headers, and runs HTML/Web apps. Blocks .zip/.xapk/.ipa/.xipa.",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 10.sp
                             )

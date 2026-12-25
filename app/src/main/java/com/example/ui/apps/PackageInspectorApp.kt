@@ -59,6 +59,7 @@ import com.example.ui.theme.WarningAmber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 
 @Composable
 fun NvocPackageInspectorApp(
@@ -74,10 +75,11 @@ fun NvocPackageInspectorApp(
         val file = File(filePath)
         if (!file.exists()) return@LaunchedEffect
         info = withContext(Dispatchers.IO) {
-            if (file.name.lowercase().endsWith(".exe")) {
-                NvocBinaryInspector.inspectExe(file)
-            } else {
-                NvocBinaryInspector.inspectApk(context, file)
+            val lower = file.name.lowercase(Locale.US)
+            when {
+                lower.endsWith(".exe") -> NvocBinaryInspector.inspectExe(file)
+                lower.endsWith(".msi") -> NvocBinaryInspector.inspectMsi(file)
+                else -> NvocBinaryInspector.inspectApk(context, file)
             }
         }
     }
@@ -290,6 +292,95 @@ fun NvocPackageInspectorApp(
                     }
                 }
             }
+
+            is InspectedPackage.MsiInfo -> {
+                val badgeColor = Color(0xFFE95420)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = badgeColor.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(badgeColor.copy(0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Rounded.DesktopWindows, null, tint = badgeColor, modifier = Modifier.size(26.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(current.fileName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (current.isValidOleCfbf) "Valid Windows Installer (.msi OLE/CFBF)" else "Unrecognized MSI Header",
+                                fontFamily = JetBrainsMonoFontFamily, fontSize = 10.sp, color = badgeColor
+                            )
+                            Text(formatBytes(current.fileSizeBytes), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                MetaRow("Container Format", current.formatVersion)
+                MetaRow("Sector / Mini-Sector", "${current.sectorSizeBytes} B / ${current.miniSectorSizeBytes} B")
+                MetaRow("FAT Sectors", "${current.fatSectorCount}")
+                MetaRow("Directory Sectors", "${current.dirSectorCount}")
+                MetaRow("First Directory", current.firstDirSector)
+                MetaRow("SHA-256 Digest", current.sha256Short)
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = WarningAmber.copy(alpha = 0.10f),
+                    border = BorderStroke(1.dp, WarningAmber.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Rounded.Info, null, tint = WarningAmber, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "Windows Installer (.msi) packages use OLE Compound File Binary Format and require Windows Installer (msiexec.exe) on a Windows host. NVOC & Xtro Hyper safely inspected its binary header & SHA-256 without executing untrusted native code.",
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            val clean = current.fileName.substringBeforeLast('.')
+                            onOpenBrowserSearch("https://www.google.com/search?q=${clean.replace(" ", "+")}+web+or+linux+alternative")
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = badgeColor, contentColor = Color.White)
+                    ) {
+                        Icon(Icons.Rounded.Search, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Find Web / Linux App", fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                val uri = FileProvider.getUriForFile(
+                                    context,
+                                    "${context.packageName}.fileprovider",
+                                    File(current.filePath)
+                                )
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/octet-stream"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(Intent.createChooser(send, "Share MSI File"))
+                            }.onFailure {
+                                onToast("Could not share file")
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Share File", fontSize = 11.sp)
+                    }
+                }
+            }
         }
     }
 }
@@ -314,7 +405,7 @@ private fun MetaRow(label: String, value: String) {
 }
 
 private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1024L * 1024L -> "%.2f MB".format(bytes / (1024.0 * 1024.0))
-    bytes >= 1024L -> "%.1f KB".format(bytes / 1024.0)
+    bytes >= 1024L * 1024L -> "%.2f MB".format(Locale.US, bytes / (1024.0 * 1024.0))
+    bytes >= 1024L -> "%.1f KB".format(Locale.US, bytes / 1024.0)
     else -> "$bytes B"
 }

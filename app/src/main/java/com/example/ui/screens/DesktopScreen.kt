@@ -61,6 +61,14 @@ import com.example.data.WallpaperCatalog
 import com.example.model.BuiltInAppType
 import com.example.model.InstalledAppKind
 import com.example.model.NvocUiState
+import com.example.model.PcServerProfile
+import com.example.ui.apps.AuroraCoreApp
+import com.example.ui.apps.AuroraSpreadsheetApp
+import com.example.ui.apps.AuroraTasksApp
+import com.example.ui.apps.AuroraToolsApp
+import com.example.ui.apps.AuroraWriterApp
+import com.example.ui.apps.HttpsPluginsApp
+import com.example.ui.apps.MediaHubApp
 import com.example.ui.apps.NvocAppInstallerApp
 import com.example.ui.apps.NvocArcadeApp
 import com.example.ui.apps.NvocBlenderApp
@@ -79,6 +87,9 @@ import com.example.ui.apps.NvocSettingsApp
 import com.example.ui.apps.NvocSystemMonitorApp
 import com.example.ui.apps.NvocTerminalApp
 import com.example.ui.apps.QuickCommandPalette
+import com.example.ui.components.AuroraGlassTaskbar
+import com.example.ui.components.AuroraLockScreenOverlay
+import com.example.ui.components.AuroraNotificationCenter
 import com.example.ui.components.DesktopCursorOverlay
 import com.example.ui.components.DesktopWindowFrame
 import com.example.ui.components.DevMenuPanel
@@ -89,7 +100,10 @@ import com.example.ui.components.NvocAppLogo
 import com.example.ui.components.NvocTaskbar
 import com.example.ui.components.NvocWallpaperLayer
 import com.example.ui.components.QuickControlCenterPopup
+import com.example.ui.components.ServerSwitchOverlay
 import com.example.ui.components.VolumeControlPopup
+import com.example.ui.components.XtroUbuntuDock
+import com.example.ui.components.XtroUbuntuTopBar
 import com.example.ui.theme.BlockedRed
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.VerifiedGreen
@@ -107,7 +121,8 @@ fun DesktopScreen(
         state.volumePopupOpen ||
         state.quickPanelOpen ||
         state.devMenuOpen ||
-        state.commandPaletteOpen
+        state.commandPaletteOpen ||
+        state.auroraNotificationCenterOpen
 
     BackHandler(enabled = anyOverlayOpen || state.activeWindowId != null) {
         when {
@@ -162,33 +177,46 @@ fun DesktopScreen(
 
         CompositionLocalProvider(LocalDensity provides effectiveDensity) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val taskbarHeightDp = (if (state.settings.taskbarCompact) 48f else 52f) +
-                    (if (state.settings.floatingTaskbar) 8f else 0f)
-                val workspaceWidthDp = maxWidth.value
-                val workspaceHeightDp = (maxHeight.value - taskbarHeightDp).coerceAtLeast(220f)
+                val isXtro = state.settings.activeServer == PcServerProfile.XTRO_HYPER
+                val isAurora = state.settings.activeServer == PcServerProfile.AURORA_PC
+                val taskbarHeightDp = when {
+                    isXtro -> 0f
+                    isAurora -> if (state.settings.auroraBarTop) 0f else 50f
+                    else -> (if (state.settings.taskbarCompact) 48f else 52f) +
+                        (if (state.settings.floatingTaskbar) 8f else 0f)
+                }
+                val topInsetDp = when {
+                    isXtro -> 34f
+                    isAurora && state.settings.auroraBarTop -> 50f
+                    else -> 0f
+                }
+                val startInsetDp = if (isXtro) 56f else 0f
+                val workspaceWidthDp = (maxWidth.value - startInsetDp).coerceAtLeast(240f)
+                val workspaceHeightDp = (maxHeight.value - taskbarHeightDp - topInsetDp).coerceAtLeast(220f)
                 val iconBoxDp = state.settings.desktopIconSizeDp.dp
 
-                // 1. Live / 1K Static / 123+ Procedural / Custom Photo Wallpaper Layer
+                // 1. Live / 1K Static / Universe Live / Custom Photo Wallpaper Layer
                 NvocWallpaperLayer(
                     wallpaperId = state.settings.selectedWallpaperId,
                     customUri = state.settings.customWallpaperUri,
                     accent = state.settings.accentPreset
                 )
 
-                // 2. Desktop Workspace Area (above taskbar)
+                // 2. Desktop Workspace Area (fits cleanly inside NVOC taskbar OR Xtro Ubuntu top bar + left dock)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = taskbarHeightDp.dp)
+                        .padding(start = startInsetDp.dp, top = topInsetDp.dp, bottom = taskbarHeightDp.dp)
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onTap = { viewModel.closeOverlays() }
                             )
                         }
                 ) {
-                    // Optional Desktop Clock + Live PC Status Pill (top-right corner)
+                    // Optional Desktop Clock + Active PC Identity Pill (top-right corner)
                     if (state.settings.showDesktopClock) {
                         DesktopClockWidget(
+                            pcLabel = state.settings.activeServer.label,
                             use24Hour = state.settings.use24HourClock,
                             ramLabel = "${state.ramUsedMb}/${state.ramTotalMb}MB",
                             resLabel = "${state.settings.resolutionPreset.shortLabel} • ${state.settings.smallestWidthDp}sw",
@@ -199,31 +227,73 @@ fun DesktopScreen(
                         )
                     }
 
-                    // Desktop Shortcut Icons Grid with Real Multi-Color App Logos
-                    val builtInShortcuts = remember {
-                        listOf(
-                            BuiltInAppType.BROWSER,
-                            BuiltInAppType.POKI_GAMES,
-                            BuiltInAppType.BGAMES,
-                            BuiltInAppType.NETFLIX,
-                            BuiltInAppType.INSTAGRAM,
-                            BuiltInAppType.YOUTUBE,
-                            BuiltInAppType.BLENDER_3D,
-                            BuiltInAppType.APP_STORE,
-                            BuiltInAppType.FILES,
-                            BuiltInAppType.CODE_STUDIO,
-                            BuiltInAppType.APP_INSTALLER,
-                            BuiltInAppType.SETTINGS,
-                            BuiltInAppType.TERMINAL,
-                            BuiltInAppType.MONITOR,
-                            BuiltInAppType.CALCULATOR,
-                            BuiltInAppType.PAINT,
-                            BuiltInAppType.NOTES,
-                            BuiltInAppType.CLOCK,
-                            BuiltInAppType.CALENDAR,
-                            BuiltInAppType.ARCADE,
-                            BuiltInAppType.FEATURE_HUB
-                        )
+                    // Separate Desktop Shortcut Apps per PC Computer!
+                    val builtInShortcuts = remember(state.settings.activeServer) {
+                        when (state.settings.activeServer) {
+                            PcServerProfile.AURORA_PC -> listOf(
+                                BuiltInAppType.AURORA_CORE,
+                                BuiltInAppType.AURORA_WRITER,
+                                BuiltInAppType.AURORA_SHEET,
+                                BuiltInAppType.AURORA_TASKS,
+                                BuiltInAppType.AURORA_TOOLS,
+                                BuiltInAppType.BROWSER,
+                                BuiltInAppType.FILES,
+                                BuiltInAppType.CODE_STUDIO,
+                                BuiltInAppType.TERMINAL,
+                                BuiltInAppType.HTTPS_PLUGINS,
+                                BuiltInAppType.BLENDER_3D,
+                                BuiltInAppType.MEDIA_HUB,
+                                BuiltInAppType.CALENDAR,
+                                BuiltInAppType.NOTES,
+                                BuiltInAppType.CALCULATOR,
+                                BuiltInAppType.CLOCK,
+                                BuiltInAppType.PAINT,
+                                BuiltInAppType.SETTINGS
+                            )
+                            PcServerProfile.XTRO_HYPER -> listOf(
+                                BuiltInAppType.TERMINAL,
+                                BuiltInAppType.HTTPS_PLUGINS,
+                                BuiltInAppType.BLENDER_3D,
+                                BuiltInAppType.CODE_STUDIO,
+                                BuiltInAppType.APP_INSTALLER,
+                                BuiltInAppType.BROWSER,
+                                BuiltInAppType.FILES,
+                                BuiltInAppType.MONITOR,
+                                BuiltInAppType.APP_STORE,
+                                BuiltInAppType.MEDIA_HUB,
+                                BuiltInAppType.MX_PLAYER,
+                                BuiltInAppType.PRIME_VIDEO,
+                                BuiltInAppType.NETFLIX,
+                                BuiltInAppType.YOUTUBE,
+                                BuiltInAppType.SETTINGS,
+                                BuiltInAppType.FEATURE_HUB
+                            )
+                            PcServerProfile.NVOC -> listOf(
+                                BuiltInAppType.BROWSER,
+                                BuiltInAppType.POKI_GAMES,
+                                BuiltInAppType.BGAMES,
+                                BuiltInAppType.NETFLIX,
+                                BuiltInAppType.INSTAGRAM,
+                                BuiltInAppType.YOUTUBE,
+                                BuiltInAppType.MX_PLAYER,
+                                BuiltInAppType.PRIME_VIDEO,
+                                BuiltInAppType.MEDIA_HUB,
+                                BuiltInAppType.APP_STORE,
+                                BuiltInAppType.FILES,
+                                BuiltInAppType.CODE_STUDIO,
+                                BuiltInAppType.APP_INSTALLER,
+                                BuiltInAppType.SETTINGS,
+                                BuiltInAppType.TERMINAL,
+                                BuiltInAppType.MONITOR,
+                                BuiltInAppType.CALCULATOR,
+                                BuiltInAppType.PAINT,
+                                BuiltInAppType.NOTES,
+                                BuiltInAppType.CLOCK,
+                                BuiltInAppType.CALENDAR,
+                                BuiltInAppType.ARCADE,
+                                BuiltInAppType.FEATURE_HUB
+                            )
+                        }
                     }
 
                     Row(
@@ -282,8 +352,14 @@ fun DesktopScreen(
                         }
                     }
 
-                    // 3. Multi-Window Stack (Windows 11 Snap Left / Right + Acrylic Glass)
-                    state.windows.sortedBy { it.zIndex }.forEach { win ->
+                    // 3. Multi-Window Stack (STRICTLY isolated per PC computer + Aurora Workspaces + Always-On-Top)
+                    val currentPcWindows = remember(state.windows, state.settings.activeServer) {
+                        state.windows.filter { it.ownerPc == state.settings.activeServer }
+                    }
+                    currentPcWindows
+                        .filter { !isAurora || it.workspaceIndex == state.activeWorkspace || it.alwaysOnTop }
+                        .sortedWith(compareBy<com.example.model.DesktopWindow> { it.alwaysOnTop }.thenBy { it.zIndex })
+                        .forEach { win ->
                         DesktopWindowFrame(
                             window = win,
                             isActive = win.id == state.activeWindowId,
@@ -299,7 +375,10 @@ fun DesktopScreen(
                             onSnapLeft = { viewModel.snapWindowHalf(win.id, left = true, workspaceWidthDp, workspaceHeightDp) },
                             onSnapRight = { viewModel.snapWindowHalf(win.id, left = false, workspaceWidthDp, workspaceHeightDp) },
                             onMoveDelta = { dx, dy -> viewModel.moveWindow(win.id, dx, dy, workspaceWidthDp, workspaceHeightDp) },
-                            onResizeDelta = { dw, dh -> viewModel.resizeWindow(win.id, dw, dh, workspaceWidthDp, workspaceHeightDp) }
+                            onResizeDelta = { dw, dh -> viewModel.resizeWindow(win.id, dw, dh, workspaceWidthDp, workspaceHeightDp) },
+                            isUbuntuStyle = isXtro,
+                            isAuroraStyle = isAurora,
+                            onToggleAlwaysOnTop = { viewModel.toggleWindowAlwaysOnTop(win.id) }
                         ) {
                             when (win.appType) {
                                 BuiltInAppType.BROWSER -> NvocBrowserApp(
@@ -380,6 +459,69 @@ fun DesktopScreen(
                                             forceDesktopUa = true
                                         )
                                     },
+                                    onToast = { viewModel.showToast(it) }
+                                )
+                                BuiltInAppType.MX_PLAYER -> NvocBrowserApp(
+                                    initialUrl = "https://www.mxplayer.in",
+                                    hideQuickStrip = true,
+                                    gpuAcceleration = true,
+                                    defaultDesktopMode = state.settings.browserDesktopMode,
+                                    gameTurboMode = state.settings.gameTurboMode,
+                                    blockPopups = state.settings.browserBlockPopups,
+                                    allowThirdPartyCookies = true,
+                                    cacheVersion = state.browserCacheVersion,
+                                    onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
+                                )
+                                BuiltInAppType.PRIME_VIDEO -> NvocBrowserApp(
+                                    initialUrl = "https://www.primevideo.com",
+                                    hideQuickStrip = true,
+                                    gpuAcceleration = true,
+                                    defaultDesktopMode = true,
+                                    gameTurboMode = state.settings.gameTurboMode,
+                                    blockPopups = state.settings.browserBlockPopups,
+                                    allowThirdPartyCookies = true,
+                                    cacheVersion = state.browserCacheVersion,
+                                    onInstallCurrentSite = { title, url -> viewModel.installWebsiteApp(title, url) }
+                                )
+                                BuiltInAppType.MEDIA_HUB -> MediaHubApp(
+                                    onOpenBuiltIn = { viewModel.openApp(it) },
+                                    onOpenWebUrl = { title, url ->
+                                        viewModel.openApp(BuiltInAppType.WEB_APP, targetUrl = url, customTitle = title)
+                                    }
+                                )
+                                BuiltInAppType.HTTPS_PLUGINS -> HttpsPluginsApp(
+                                    settings = state.settings,
+                                    onUpdateSettings = { updated -> viewModel.updateSettings { updated } },
+                                    onOpenWebUrl = { title, url ->
+                                        viewModel.openApp(BuiltInAppType.WEB_APP, targetUrl = url, customTitle = title)
+                                    }
+                                )
+                                BuiltInAppType.AURORA_CORE -> AuroraCoreApp(
+                                    state = state,
+                                    storage = viewModel.storage,
+                                    onOpenApp = { viewModel.openApp(it) },
+                                    onUpdateSettings = { updated -> viewModel.updateSettings { updated } },
+                                    onSwitchServer = { viewModel.switchServer(it) },
+                                    onSetWorkspace = { viewModel.setWorkspace(it) },
+                                    onFocusWindow = { viewModel.focusWindow(it.id) },
+                                    onCloseWindow = { viewModel.closeWindow(it) },
+                                    onLockScreen = { viewModel.toggleAuroraLock(true) },
+                                    onToast = { viewModel.showToast(it) }
+                                )
+                                BuiltInAppType.AURORA_WRITER -> AuroraWriterApp(
+                                    storage = viewModel.storage,
+                                    onToast = { viewModel.showToast(it) }
+                                )
+                                BuiltInAppType.AURORA_SHEET -> AuroraSpreadsheetApp(
+                                    storage = viewModel.storage,
+                                    onToast = { viewModel.showToast(it) }
+                                )
+                                BuiltInAppType.AURORA_TASKS -> AuroraTasksApp(
+                                    storage = viewModel.storage,
+                                    onToast = { viewModel.showToast(it) }
+                                )
+                                BuiltInAppType.AURORA_TOOLS -> AuroraToolsApp(
+                                    storage = viewModel.storage,
                                     onToast = { viewModel.showToast(it) }
                                 )
                                 BuiltInAppType.APP_STORE -> NvocPcAppStoreApp(
@@ -500,7 +642,11 @@ fun DesktopScreen(
                         onUpdateSettings = { fn -> viewModel.updateSettings(fn) },
                         onOpenDevMenu = { viewModel.toggleDevMenu(1) },
                         onOpenDisplaySettings = { viewModel.openApp(BuiltInAppType.SETTINGS) },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 8.dp)
+                        onSwitchServer = { viewModel.switchServer(it) },
+                        onOpenHttpsLab = { viewModel.openApp(BuiltInAppType.HTTPS_PLUGINS) },
+                        modifier = Modifier
+                            .align(if (isXtro) Alignment.TopEnd else Alignment.BottomEnd)
+                            .padding(end = 10.dp, top = if (isXtro) 8.dp else 0.dp, bottom = if (isXtro) 0.dp else 8.dp)
                     )
 
                     // 7. Volume Popup (legacy trigger)
@@ -546,6 +692,7 @@ fun DesktopScreen(
                         onClearCache = { viewModel.clearBrowserCache() },
                         onOpenSetup = { viewModel.goToSetup() },
                         onReplayBoot = { viewModel.replayBoot() },
+                        onSwitchServer = { viewModel.switchServer(it) },
                         onToast = { viewModel.showToast(it) },
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -579,28 +726,88 @@ fun DesktopScreen(
                             )
                         }
                     }
+                    // Aurora Notification Center Panel
+                    AuroraNotificationCenter(
+                        visible = state.auroraNotificationCenterOpen,
+                        notifications = state.auroraNotifications,
+                        dndEnabled = state.settings.auroraDnd,
+                        onToggleDnd = { viewModel.updateSettings { it.copy(auroraDnd = !it.auroraDnd) } },
+                        onDismiss = { viewModel.dismissAuroraNotification(it) },
+                        onClearAll = { viewModel.clearAuroraNotifications() },
+                        onClose = { viewModel.toggleAuroraNotifications() },
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    )
                 }
 
-                // 11. Windows 11-Inspired Floating Glass Taskbar
-                NvocTaskbar(
-                    state = state,
-                    onLionClick = { viewModel.toggleStartMenu() },
-                    onOpenCommandPalette = { viewModel.toggleCommandPalette() },
-                    onTileWindows = { viewModel.tileWindows(workspaceWidthDp, workspaceHeightDp) },
-                    onWindowTabClick = { id ->
-                        val win = state.windows.find { it.id == id }
-                        if (win != null && win.id == state.activeWindowId && !win.isMinimized) {
-                            viewModel.minimizeWindow(id)
-                        } else {
-                            viewModel.focusWindow(id)
-                        }
-                    },
-                    onToggleTrackpad = { viewModel.updateSettings { it.copy(showTrackpadDock = !it.showTrackpadDock, cursorEnabled = true) } },
-                    onToggleDarkMode = { viewModel.updateSettings { it.copy(isDarkMode = !it.isDarkMode) } },
-                    onToggleQuickPanel = { viewModel.toggleQuickPanel() },
-                    onQuickOpenApp = { viewModel.openApp(it) },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                )
+                // 11. Separate OS Shell per PC: NVOC PC Taskbar OR Xtro Hyper Ubuntu Bar+Dock OR AURORA PC Glass Taskbar
+                val currentPcWindows = state.windows.filter { it.ownerPc == state.settings.activeServer }
+                if (isXtro) {
+                    val activeTitle = currentPcWindows.firstOrNull { it.id == state.activeWindowId && !it.isMinimized }?.title
+                    XtroUbuntuTopBar(
+                        activeWindowTitle = activeTitle,
+                        use24Hour = state.settings.use24HourClock,
+                        wifiConnected = state.wifiConnected,
+                        batteryPercent = state.batteryPercent,
+                        onToggleActivities = { viewModel.toggleStartMenu() },
+                        onOpenHttpsLab = { viewModel.openApp(BuiltInAppType.HTTPS_PLUGINS) },
+                        onSwitchToNvoc = { viewModel.switchServer(PcServerProfile.AURORA_PC) },
+                        onToggleQuickPanel = { viewModel.toggleQuickPanel() },
+                        onToggleVolume = { viewModel.toggleVolumePopup() },
+                        modifier = Modifier.align(Alignment.TopCenter)
+                    )
+                    XtroUbuntuDock(
+                        windows = currentPcWindows,
+                        activeWindowId = state.activeWindowId,
+                        onOpenApp = { viewModel.openApp(it) },
+                        onFocusWindow = { viewModel.focusWindow(it.id) },
+                        onToggleAppDrawer = { viewModel.toggleStartMenu() },
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(top = 34.dp)
+                    )
+                } else if (isAurora) {
+                    AuroraGlassTaskbar(
+                        windows = currentPcWindows,
+                        activeWindowId = state.activeWindowId,
+                        activeWorkspace = state.activeWorkspace,
+                        unreadCount = state.auroraNotifications.size,
+                        dndEnabled = state.settings.auroraDnd,
+                        use24Hour = state.settings.use24HourClock,
+                        wifiConnected = state.wifiConnected,
+                        batteryPercent = state.batteryPercent,
+                        onToggleStart = { viewModel.toggleStartMenu() },
+                        onOpenSearch = { viewModel.toggleCommandPalette() },
+                        onSetWorkspace = { viewModel.setWorkspace(it) },
+                        onOpenApp = { viewModel.openApp(it) },
+                        onFocusWindow = { viewModel.focusWindow(it.id) },
+                        onToggleNotifications = { viewModel.toggleAuroraNotifications() },
+                        onCycleServer = { viewModel.switchServer(PcServerProfile.NVOC) },
+                        onToggleQuickPanel = { viewModel.toggleQuickPanel() },
+                        modifier = Modifier.align(
+                            if (state.settings.auroraBarTop) Alignment.TopCenter else Alignment.BottomCenter
+                        )
+                    )
+                } else {
+                    NvocTaskbar(
+                        state = state.copy(windows = currentPcWindows),
+                        onLionClick = { viewModel.toggleStartMenu() },
+                        onOpenCommandPalette = { viewModel.toggleCommandPalette() },
+                        onTileWindows = { viewModel.tileWindows(workspaceWidthDp, workspaceHeightDp) },
+                        onWindowTabClick = { id ->
+                            val win = currentPcWindows.find { it.id == id }
+                            if (win != null && win.id == state.activeWindowId && !win.isMinimized) {
+                                viewModel.minimizeWindow(id)
+                            } else {
+                                viewModel.focusWindow(id)
+                            }
+                        },
+                        onToggleTrackpad = { viewModel.updateSettings { it.copy(showTrackpadDock = !it.showTrackpadDock, cursorEnabled = true) } },
+                        onToggleDarkMode = { viewModel.updateSettings { it.copy(isDarkMode = !it.isDarkMode) } },
+                        onToggleQuickPanel = { viewModel.toggleQuickPanel() },
+                        onQuickOpenApp = { viewModel.openApp(it) },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
 
                 // Soft software brightness dimmer tied to Quick Settings slider
                 val dimAlpha = (1f - state.settings.brightnessLevel).coerceIn(0f, 0.55f)
@@ -648,6 +855,21 @@ fun DesktopScreen(
                 }
             )
         }
+
+        // 14. Full-Screen Cosmic Warp Transition Overlay (NVOC ↔ Xtro Hyper ↔ AURORA PC)
+        ServerSwitchOverlay(
+            visible = state.isSwitchingServer,
+            targetServer = state.serverSwitchTarget
+        )
+
+        // 15. AURORA X Local Lock Screen Overlay
+        AuroraLockScreenOverlay(
+            visible = state.auroraLockScreenOpen,
+            userName = state.settings.auroraUserName,
+            use24Hour = state.settings.use24HourClock,
+            onUnlock = { viewModel.toggleAuroraLock(false) },
+            onSwitchServer = { viewModel.switchServer(it) }
+        )
     }
 }
 
@@ -691,6 +913,7 @@ private fun DesktopShortcutTile(
 
 @Composable
 private fun DesktopClockWidget(
+    pcLabel: String,
     use24Hour: Boolean,
     ramLabel: String,
     resLabel: String,
@@ -716,11 +939,18 @@ private fun DesktopClockWidget(
             .background(Color(0x6E080B14))
             .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
+        Text(
+            text = pcLabel,
+            color = MaterialTheme.colorScheme.primary,
+            fontFamily = JetBrainsMonoFontFamily,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
         Text(text = clock, color = Color.White, fontFamily = JetBrainsMonoFontFamily, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Text(text = date, color = Color(0xFFCBD5E1), fontSize = 10.sp)
         Spacer(Modifier.height(3.dp))
         Text(
-            text = "${PcAppCatalog.count}+ PC Apps • ${FeatureCatalog.totalCount}+ Tools • ${WallpaperCatalog.count} Walls",
+            text = "Separate PC • ${PcAppCatalog.count}+ Apps • ${WallpaperCatalog.count} Walls",
             color = VerifiedGreen,
             fontFamily = JetBrainsMonoFontFamily,
             fontSize = 8.sp

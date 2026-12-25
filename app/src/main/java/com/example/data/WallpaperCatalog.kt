@@ -17,7 +17,8 @@ enum class WallpaperCategory(val label: String) {
     SUNSET("Sunset"),
     OCEAN("Ocean"),
     GAMING("Gaming"),
-    STUDIO_3D("3D Studio")
+    STUDIO_3D("3D Studio"),
+    UNIVERSE("Universe")
 }
 
 enum class WallpaperEngine {
@@ -31,6 +32,12 @@ enum class WallpaperEngine {
     LIVE_SOLAR_RINGS,
     LIVE_HEX_PULSE,
     LIVE_NEBULA_DRIFT,
+    LIVE_GALAXY_SPIRAL,
+    LIVE_WORMHOLE,
+    LIVE_COSMIC_DUST,
+    LIVE_PULSAR_NEBULA,
+    LIVE_AURORA_X_CURTAIN,
+    LIVE_AURORA_SILK_GRID,
     PROC_RADIAL_HORIZON,
     PROC_DIAGONAL_SILK,
     PROC_MOUNTAIN_LAYERS,
@@ -101,6 +108,47 @@ object WallpaperCatalog {
             add(WallpaperSpec("live_solar", "Solar Rings", WallpaperCategory.LIVE, WallpaperEngine.LIVE_SOLAR_RINGS, Color(0xFFF5B942), Color(0xFFFB7185)))
             add(WallpaperSpec("live_hex", "Hex Cyber Mesh", WallpaperCategory.LIVE, WallpaperEngine.LIVE_HEX_PULSE, Color(0xFF22D3EE), Color(0xFF6366F1)))
             add(WallpaperSpec("live_drift", "Nebula Drift", WallpaperCategory.LIVE, WallpaperEngine.LIVE_NEBULA_DRIFT, Color(0xFFA78BFA), Color(0xFFF5B942)))
+            // Signature World Universe Live Wallpapers for Xtro Hyper Ubuntu Server
+            add(WallpaperSpec("live_universe_galaxy", "Xtro Spiral Galaxy", WallpaperCategory.UNIVERSE, WallpaperEngine.LIVE_GALAXY_SPIRAL, Color(0xFF8B5CF6), Color(0xFF06B6D4), Color(0xFF050411), Color(0xFF010105), 401))
+            add(WallpaperSpec("live_universe_wormhole", "Quantum Wormhole", WallpaperCategory.UNIVERSE, WallpaperEngine.LIVE_WORMHOLE, Color(0xFF6366F1), Color(0xFFEC4899), Color(0xFF04020D), Color(0xFF010105), 402))
+            add(WallpaperSpec("live_universe_dust", "Cosmic Stardust", WallpaperCategory.UNIVERSE, WallpaperEngine.LIVE_COSMIC_DUST, Color(0xFF06B6D4), Color(0xFFE95420), Color(0xFF060412), Color(0xFF020107), 403))
+            add(WallpaperSpec("live_universe_pulsar", "Pulsar Nebula X", WallpaperCategory.UNIVERSE, WallpaperEngine.LIVE_PULSAR_NEBULA, Color(0xFFEC4899), Color(0xFF22D3EE), Color(0xFF070211), Color(0xFF020106), 404))
+            add(WallpaperSpec("live_ubuntu_cosmos", "Ubuntu Cosmos Orange", WallpaperCategory.UNIVERSE, WallpaperEngine.LIVE_GALAXY_SPIRAL, Color(0xFFE95420), Color(0xFF77216F), Color(0xFF140718), Color(0xFF040208), 405))
+            // Signature AURORA PC (AURORA X) Live Glass Wallpapers
+            add(WallpaperSpec("live_aurora_x", "Aurora X Curtain", WallpaperCategory.AURORA, WallpaperEngine.LIVE_AURORA_X_CURTAIN, Color(0xFF00E5FF), Color(0xFF9D4EDD), Color(0xFF040714), Color(0xFF02030A), 450))
+            add(WallpaperSpec("live_aurora_silk", "Aurora X Horizon", WallpaperCategory.AURORA, WallpaperEngine.LIVE_AURORA_SILK_GRID, Color(0xFF2EE6A6), Color(0xFF9D4EDD), Color(0xFF040914), Color(0xFF020309), 451))
+            add(WallpaperSpec("live_aurora_royal", "Aurora X Royal", WallpaperCategory.AURORA, WallpaperEngine.LIVE_AURORA_X_CURTAIN, Color(0xFF9D4EDD), Color(0xFFFF5C8A), Color(0xFF070516), Color(0xFF020209), 452))
+            add(WallpaperSpec("live_aurora_mint", "Aurora X Polar Mint", WallpaperCategory.AURORA, WallpaperEngine.LIVE_AURORA_SILK_GRID, Color(0xFF2EE6A6), Color(0xFF00E5FF), Color(0xFF030B14), Color(0xFF010408), 453))
+
+            val universeEngines = listOf(
+                WallpaperEngine.LIVE_GALAXY_SPIRAL to "Spiral Galaxy",
+                WallpaperEngine.LIVE_WORMHOLE to "Wormhole Gate",
+                WallpaperEngine.LIVE_COSMIC_DUST to "Stardust Field",
+                WallpaperEngine.LIVE_PULSAR_NEBULA to "Pulsar Core"
+            )
+            val universeNames = listOf(
+                "Andromeda", "Orion", "Carina", "Cygnus", "Kepler", "Vega",
+                "Supernova", "Quasar", "Event Horizon", "Draco", "Lyra"
+            )
+            universeEngines.forEachIndexed { ueIdx, (eng, engLabel) ->
+                universeNames.forEachIndexed { ni, uName ->
+                    val pIdx = (ueIdx * 5 + ni * 3) % hueStops.size
+                    val sIdx = (pIdx + 9) % hueStops.size
+                    add(
+                        WallpaperSpec(
+                            id = "univ_${ueIdx}_$ni",
+                            title = "$uName $engLabel",
+                            category = WallpaperCategory.UNIVERSE,
+                            engine = eng,
+                            primaryColor = hueStops[pIdx],
+                            secondaryColor = hueStops[sIdx],
+                            bgTop = Color(0xFF050412),
+                            bgBottom = Color(0xFF010105),
+                            seed = 500 + ueIdx * 30 + ni
+                        )
+                    )
+                }
+            }
 
             var seed = 100
             liveEngines.forEachIndexed { eIdx, (eng, label) ->
